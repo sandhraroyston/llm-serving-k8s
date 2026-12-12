@@ -1,0 +1,11 @@
+# Run the plugin with the nvidia container runtime that k3s registered (RuntimeClass "nvidia").
+runtimeClassName: nvidia
+
+# No Node Feature Discovery / GPU Feature Discovery on this single node; setup-node.sh labels the
+# node nvidia.com/gpu.present=true instead, which satisfies the chart's default node affinity.
+nfd:
+  enabled: false
+gfd:
+  enabled: false
+
+# Time-slicing config (1 GPU advertised as 2) lives in values-timeslice.yaml (Phase 4).

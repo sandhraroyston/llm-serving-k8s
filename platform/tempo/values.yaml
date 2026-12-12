@@ -1,0 +1,19 @@
+# Tempo in single-binary (monolithic) mode, in-memory/local storage, short retention.
+tempo:
+  retention: 24h
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+
+persistence:
+  enabled: false

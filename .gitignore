@@ -1,0 +1,22 @@
+# Secrets: never commit
+.env
+*.env
+*.pem
+*.key
+kubeconfig*
+*token*
+
+# Helm / build artefacts
+*.tgz
+charts/*/charts/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/

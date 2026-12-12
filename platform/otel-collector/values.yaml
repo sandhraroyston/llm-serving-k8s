@@ -1,0 +1,43 @@
+# One Collector Deployment: receives OTLP traces from vLLM, batches them, forwards them to Tempo.
+mode: deployment
+fullnameOverride: otel-collector   # Service: otel-collector.observability:4317 (gRPC) / :4318 (HTTP)
+replicaCount: 1
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 400Mi
+
+# Only OTLP: turn off the Jaeger/Zipkin ports the chart opens by default.
+ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+  processors:
+    batch: {}
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.observability:4317
+      tls:
+        insecure: true
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp/tempo]
