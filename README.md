@@ -41,3 +41,5 @@ Chart versions are pinned in `argocd/apps/*.yaml` (the source of truth, updated 
 | Model | hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 | – |
 
 Infrastructure: AWS g4dn.xlarge (1× T4 16 GB, 4 vCPU, 16 GB RAM), Ubuntu 22.04, ap-southeast-2.
+
+| NVIDIA driver | nvidia-driver-620-server | 620.70.06 (CUDA 13.5) |

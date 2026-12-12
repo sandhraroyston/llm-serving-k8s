@@ -59,6 +59,8 @@ cluster() {
   chmod 600 "$HOME/.kube/config"
   grep -q 'export KUBECONFIG=' "$HOME/.bashrc" || echo 'export KUBECONFIG=$HOME/.kube/config' >> "$HOME/.bashrc"
   export KUBECONFIG="$HOME/.kube/config"
+  # the node object appears a few seconds after k3s starts; wait for it before waiting for Ready
+  for _ in $(seq 1 60); do kubectl get nodes --no-headers 2>/dev/null | grep -q . && break; sleep 3; done
   kubectl wait --for=condition=Ready node --all --timeout=180s
 
   log "RuntimeClass nvidia"
