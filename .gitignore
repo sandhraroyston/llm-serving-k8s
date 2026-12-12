@@ -20,3 +20,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 .venv/
+# Kept outside the repo (Claude project docs)
+docs/build-log.md
+docs/decisions.md
