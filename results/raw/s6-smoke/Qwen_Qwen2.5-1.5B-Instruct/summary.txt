@@ -1,0 +1,5 @@
+model:            Qwen/Qwen2.5-1.5B-Instruct
+image:            vllm/vllm-openai:v0.26.0
+pull+start (s):   259
+load to ready (s): 186
+total (s):        445

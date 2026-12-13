@@ -1,0 +1,5 @@
+model:            hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4
+image:            vllm/vllm-openai:v0.26.0
+pull+start (s):   1
+load to ready (s): 227
+total (s):        228
