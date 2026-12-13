@@ -1,0 +1,48 @@
+
+[1;32m==> OTel Collector: last log lines with errors (empty = good)[0m
+
+[1;32m==> Tempo (http://10.43.196.177:3200): last vllm traces[0m
+307e79646eb7feef81a137a6457fd293  vllm  Overall Loading  114931 ms
+
+[1;32m==> Span attributes of trace 307e79646eb7feef81a137a6457fd293[0m
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/compilation/backends.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/model_loader/base_loader.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/model_loader/default_loader.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/model_loader/utils.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/model_loader/weight_utils.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/warmup/cutedsl_warmup.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/warmup/deepseek_v4_mhc_warmup.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/model_executor/warmup/minimax_m3_msa_warmup.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core_client.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/v1/executor/abstract.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/v1/worker/gpu_worker.py
+code.filepath = /usr/local/lib/python3.12/dist-packages/vllm/v1/worker/worker_base.py
+code.function = AsyncMPClient.__init__
+code.function = BaseModelLoader.load_model
+code.function = CompilerManager.compile
+code.function = DefaultModelLoader.load_weights
+code.function = EngineCore._initialize_kv_caches
+code.function = EngineCoreClient.make_async_mp_client
+code.function = EngineCoreProc.__init__
+code.function = Executor.__init__
+code.function = PiecewiseCompileInterpreter.run
+code.function = Worker.compile_or_warm_up_model
+code.function = Worker.init_device
+code.function = Worker.initialize_from_config
+code.function = WorkerWrapperBase.init_worker
+code.function = cutedsl_warmup
+code.function = deepseek_v4_mhc_warmup
+code.function = download_weights_from_hf
+code.function = initialize_model
+code.function = minimax_m3_msa_warmup
+code.lineno = 1001
+code.lineno = 107
+code.lineno = 164
+code.lineno = 17
+code.lineno = 229
+code.lineno = 242
+code.lineno = 263
+code.lineno = 296
+code.lineno = 41
+Grafana: Explore -> Tempo -> TraceQL {resource.service.name="vllm"}  (or paste the trace ID)
