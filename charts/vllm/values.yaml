@@ -85,7 +85,7 @@ alerts:
   podRestarting:
     window: 15m
 dashboard:
-  enabled: false              # Phase 3
+  enabled: true               # Phase 3: ConfigMap with dashboards/vllm.json for the Grafana sidecar
 tracing:
   enabled: false              # Phase 3: vLLM -> OTel Collector -> Tempo
   endpoint: http://otel-collector.observability:4317

@@ -1,0 +1,16 @@
+{{- if .Values.dashboard.enabled }}
+# Grafana's dashboard sidecar (kube-prometheus-stack) loads every ConfigMap labelled grafana_dashboard: "1",
+# in all namespaces (sidecar.dashboards.searchNamespace: ALL). The JSON is copied as-is: Helm doesn't
+# template files read with .Files.Get, so Grafana's legend placeholders in the JSON are left alone.
+# (Never write double curly braces in a comment here: Helm parses comments as template code too.)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vllm.fullname" . }}-dashboard
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  vllm.json: |-
+{{ .Files.Get "dashboards/vllm.json" | trim | indent 4 }}
+{{- end }}
