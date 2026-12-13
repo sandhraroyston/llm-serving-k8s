@@ -19,6 +19,10 @@ defaultRules:
     kubeProxy: false
 
 prometheus:
+  # Fixed port on the node, reached through an SSH tunnel (security group only opens 22)
+  service:
+    type: NodePort
+    nodePort: 30090
   prometheusSpec:
     retention: 3d
     scrapeInterval: 15s
@@ -72,6 +76,10 @@ prometheus-node-exporter:
 grafana:
   enabled: true
   defaultDashboardsTimezone: browser
+  # Fixed port on the node, reached through an SSH tunnel (security group only opens 22)
+  service:
+    type: NodePort
+    nodePort: 30300
   resources:
     requests:
       cpu: 50m

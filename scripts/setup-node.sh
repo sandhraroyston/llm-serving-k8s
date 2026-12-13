@@ -3,6 +3,7 @@
 #   ./scripts/setup-node.sh drivers   # apt upgrade, headers, NVIDIA server driver  -> then: sudo reboot
 #   ./scripts/setup-node.sh cluster   # NVIDIA container toolkit, k3s, kubeconfig, node label, Helm
 #   ./scripts/setup-node.sh argocd    # Argo CD + Application health check, prints the admin password
+#   ./scripts/setup-node.sh access    # NodePort for the Argo CD UI + prints the SSH tunnel command
 # Every stage is safe to re-run.
 set -euo pipefail
 
@@ -118,12 +119,36 @@ EOF
   echo "Argo CD image: $(kubectl -n argocd get deploy argocd-server -o jsonpath='{.spec.template.spec.containers[0].image}')"
   printf 'Admin password (user: admin): '
   kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+  access
   log "Next: kubectl apply -f argocd/root.yaml"
+}
+
+access() {
+  export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
+  log "Argo CD UI on a fixed NodePort (30443). Grafana 30300 / Prometheus 30090 come from the kps values."
+  # Strategic merge: the ports list is merged by port number, so only the https port gets the fixed nodePort.
+  kubectl -n argocd patch svc argocd-server \
+    -p '{"spec":{"type":"NodePort","ports":[{"port":443,"nodePort":30443}]}}'
+
+  local node_ip
+  node_ip=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+  log "NodePorts (reachable only through SSH; the security group opens 22 only)"
+  kubectl get svc -A -o wide | awk 'NR==1 || /NodePort/'
+  cat <<EOT
+
+On the LAPTOP (WSL), open the tunnel:
+  NODE_IP=${node_ip} ./scripts/tunnel.sh llm-gpu
+Then in the Windows browser:
+  Argo CD     https://localhost:8080   (user admin)
+  Grafana     http://localhost:3000    (user admin)
+  Prometheus  http://localhost:9090
+EOT
 }
 
 case "${1:-}" in
   drivers) drivers ;;
   cluster) cluster ;;
   argocd)  argocd ;;
-  *) echo "Usage: $0 drivers|cluster|argocd"; exit 1 ;;
+  access)  access ;;
+  *) echo "Usage: $0 drivers|cluster|argocd|access"; exit 1 ;;
 esac
