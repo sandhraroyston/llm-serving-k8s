@@ -1,0 +1,80 @@
+# vLLM on one NVIDIA T4 (16 GB), k3s. Baseline config: 1 replica, no autoscaling.
+
+image:
+  repository: vllm/vllm-openai
+  tag: ""                     # empty = Chart.yaml appVersion (v0.26.0); confirmed on the T4 in S6
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+model:
+  # 4-bit AWQ build of Llama 3.1 8B Instruct (~5.5 GB of weights; see the memory notes)
+  name: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4
+  servedModelName: ""         # empty = clients use the model name above
+  dtype: half                 # T4 has no bfloat16
+  maxModelLen: 4096
+  gpuMemoryUtilization: 0.90  # share of GPU memory vLLM may use (weights + activations + KV cache)
+  extraArgs: []               # e.g. ["--enforce-eager"] or ["--attention-backend=TRITON_ATTN"]
+
+# Hugging Face token (gated Llama repo). Created by scripts/create-secrets.sh, never stored in Git.
+hfToken:
+  secretName: hf-token
+  secretKey: token
+
+runtimeClassName: nvidia      # registered by k3s because the NVIDIA container toolkit was installed first
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 4Gi
+  limits:
+    memory: 10Gi
+    nvidia.com/gpu: 1
+
+# Model cache on the node's disk: restarts and new replicas don't re-download the weights
+cache:
+  enabled: true
+  storageClass: local-path
+  size: 20Gi
+  mountPath: /root/.cache/huggingface
+  keep: true                  # keep the PVC on helm uninstall / ArgoCD prune
+
+# Shared memory for PyTorch / vLLM worker processes (the container default of 64 MB is too small)
+shm:
+  sizeLimit: 2Gi
+
+service:
+  type: ClusterIP
+  port: 8000
+
+probes:
+  # First start downloads ~5.5 GB and compiles CUDA graphs: allow up to 15 min before liveness kicks in
+  startup:
+    periodSeconds: 10
+    failureThreshold: 90
+  readiness:
+    periodSeconds: 10
+    failureThreshold: 3
+  liveness:
+    periodSeconds: 15
+    failureThreshold: 4
+
+extraEnv: []                  # extra container env vars (list of {name, value})
+
+# ---- Later phases (templates added then) ----
+metrics:
+  serviceMonitor:
+    enabled: false            # Phase 3
+alerts:
+  enabled: false              # Phase 3
+dashboard:
+  enabled: false              # Phase 3
+tracing:
+  enabled: false              # Phase 3: vLLM -> OTel Collector -> Tempo
+  endpoint: http://otel-collector.observability:4317
+  serviceName: vllm
+autoscaling:
+  enabled: false              # Phase 4: KEDA on vllm:num_requests_waiting (values-timeslice.yaml)
+
+nameOverride: ""
+fullnameOverride: ""

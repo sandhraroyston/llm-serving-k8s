@@ -1,0 +1,22 @@
+{{- if .Values.cache.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "vllm.fullname" . }}-cache
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+  {{- if .Values.cache.keep }}
+  annotations:
+    helm.sh/resource-policy: keep               # survives `helm uninstall` (S8 handover to ArgoCD)
+    argocd.argoproj.io/sync-options: Prune=false # ArgoCD never deletes the cache
+  {{- end }}
+spec:
+  accessModes:
+    - ReadWriteOnce               # single node: every replica on this node can mount it
+  {{- with .Values.cache.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.cache.size }}
+{{- end }}

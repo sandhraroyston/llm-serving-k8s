@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vllm.fullname" . }}
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  # Recreate, not RollingUpdate: with one GPU a new pod can't start while the old one holds it
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "vllm.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vllm.selectorLabels" . | nindent 8 }}
+    spec:
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: vllm
+          image: {{ include "vllm.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The image's entrypoint is `vllm serve`; the model is the first (positional) argument
+          args:
+            - {{ .Values.model.name | quote }}
+            - "--dtype={{ .Values.model.dtype }}"
+            - "--max-model-len={{ int .Values.model.maxModelLen }}"
+            - "--gpu-memory-utilization={{ .Values.model.gpuMemoryUtilization }}"
+            - "--port={{ int .Values.service.port }}"
+            {{- with .Values.model.servedModelName }}
+            - "--served-model-name={{ . }}"
+            {{- end }}
+            {{- if .Values.tracing.enabled }}
+            - "--otlp-traces-endpoint={{ .Values.tracing.endpoint }}"
+            {{- end }}
+            {{- range .Values.model.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.hfToken.secretName }}
+                  key: {{ .Values.hfToken.secretKey }}
+                  optional: true          # ungated models (e.g. Qwen) work without it
+            - name: HF_HOME
+              value: {{ .Values.cache.mountPath | quote }}
+            {{- if .Values.tracing.enabled }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.tracing.serviceName | quote }}
+            - name: OTEL_EXPORTER_OTLP_TRACES_INSECURE
+              value: "true"
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ int .Values.service.port }}
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: cache
+              mountPath: {{ .Values.cache.mountPath }}
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: cache
+          {{- if .Values.cache.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "vllm.fullname" . }}-cache
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.shm.sizeLimit }}
