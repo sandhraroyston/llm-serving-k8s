@@ -11,6 +11,7 @@ spec:
   # Recreate, not RollingUpdate: with one GPU a new pod can't start while the old one holds it
   strategy:
     type: Recreate
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}   # old ReplicaSets kept for rollback
   selector:
     matchLabels:
       {{- include "vllm.selectorLabels" . | nindent 6 }}
@@ -39,6 +40,9 @@ spec:
             {{- end }}
             {{- if .Values.tracing.enabled }}
             - "--otlp-traces-endpoint={{ .Values.tracing.endpoint }}"
+            {{- with .Values.tracing.detailedTraces }}
+            - "--collect-detailed-traces={{ join "," . }}"
+            {{- end }}
             {{- end }}
             {{- range .Values.model.extraArgs }}
             - {{ . | quote }}
@@ -52,6 +56,13 @@ spec:
                   optional: true          # ungated models (e.g. Qwen) work without it
             - name: HF_HOME
               value: {{ .Values.cache.mountPath | quote }}
+            {{- if and .Values.cache.enabled .Values.cache.compileCache }}
+            # torch.compile + Triton kernel caches on the cache PVC: warm starts skip most of the ~29 s compile
+            - name: VLLM_CACHE_ROOT
+              value: "{{ .Values.cache.mountPath }}/vllm"
+            - name: TRITON_CACHE_DIR
+              value: "{{ .Values.cache.mountPath }}/triton"
+            {{- end }}
             {{- if .Values.tracing.enabled }}
             - name: OTEL_SERVICE_NAME
               value: {{ .Values.tracing.serviceName | quote }}

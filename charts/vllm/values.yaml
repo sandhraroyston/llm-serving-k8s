@@ -6,6 +6,7 @@ image:
   pullPolicy: IfNotPresent
 
 replicaCount: 1
+revisionHistoryLimit: 2       # old ReplicaSets kept (Kubernetes default 10)
 
 model:
   # 4-bit AWQ build of Llama 3.1 8B Instruct (~5.5 GB of weights; see the memory notes)
@@ -38,6 +39,7 @@ cache:
   size: 20Gi
   mountPath: /root/.cache/huggingface
   keep: true                  # keep the PVC on helm uninstall / ArgoCD prune
+  compileCache: true          # vLLM torch.compile + Triton caches in <mountPath>/vllm and /triton (survive restarts)
 
 # Shared memory for PyTorch / vLLM worker processes (the container default of 64 MB is too small)
 shm:
@@ -87,9 +89,10 @@ alerts:
 dashboard:
   enabled: true               # Phase 3: ConfigMap with dashboards/vllm.json for the Grafana sidecar
 tracing:
-  enabled: false              # Phase 3: vLLM -> OTel Collector -> Tempo
+  enabled: true               # Phase 3: vLLM -> OTel Collector (OTLP gRPC) -> Tempo
   endpoint: http://otel-collector.observability:4317
   serviceName: vllm
+  detailedTraces: []          # e.g. ["model"] or ["all"]: extra timing spans, costs throughput; keep off for load tests
 autoscaling:
   enabled: false              # Phase 4: KEDA on vllm:num_requests_waiting (values-timeslice.yaml)
 
