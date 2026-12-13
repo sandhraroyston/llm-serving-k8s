@@ -1,0 +1,38 @@
+# vLLM, managed by Argo CD. Kept OUT of argocd/apps/ until S8, so Argo CD doesn't deploy the chart
+# before the plain `helm install` test in S7. In S8: git mv argocd/apps-pending/vllm.yaml argocd/apps/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vllm
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"      # after the platform (waves 0 and 1)
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sandhraroyston/llm-serving-k8s.git
+    targetRevision: main
+    path: charts/vllm
+    helm:
+      releaseName: vllm
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: llm
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true   # ServiceMonitor / PrometheusRule / ScaledObject kinds (Phases 3-4)
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
