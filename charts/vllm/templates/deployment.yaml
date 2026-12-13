@@ -19,6 +19,8 @@ spec:
       labels:
         {{- include "vllm.selectorLabels" . | nindent 8 }}
     spec:
+      # No service env vars: a Service named "vllm" injects VLLM_PORT=tcp://..., which vLLM reads as its own setting
+      enableServiceLinks: false
       runtimeClassName: {{ .Values.runtimeClassName }}
       terminationGracePeriodSeconds: 30
       containers:

@@ -34,12 +34,16 @@ Chart versions are pinned in `argocd/apps/*.yaml` (the source of truth, updated 
 | KEDA | kedacore/keda | 2.21.1 |
 | OpenTelemetry Collector | open-telemetry/opentelemetry-collector | 0.184.3 (Collector 0.166.0) |
 | Tempo | grafana-community/tempo | 3.2.2 |
-| k3s | get.k3s.io (stable channel) | _recorded in S4_ |
-| Argo CD | install.yaml | _recorded in S5_ |
-| NVIDIA driver | nvidia-driver-*-server | _recorded in S3_ |
-| vLLM | vllm/vllm-openai | _recorded in S6_ |
+| k3s | get.k3s.io (stable channel) | v1.37.3+k3s1 (containerd 2.3.7) |
+| NVIDIA driver | nvidia-driver-620-server | 620.70.06 (CUDA 13.5) |
+| NVIDIA Container Toolkit | nvidia-container-toolkit | 1.20.2 |
+| Helm | get-helm-3 | v3.22.2 |
+| Argo CD | install.yaml (stable) | v3.6.6 |
+| vLLM | vllm/vllm-openai | _recorded in Phase 2_ |
 | Model | hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 | – |
 
-Infrastructure: AWS g4dn.xlarge (1× T4 16 GB, 4 vCPU, 16 GB RAM), Ubuntu 22.04, ap-southeast-2.
+Infrastructure: AWS g4dn.xlarge (1× T4 16 GB, 4 vCPU, 16 GB RAM), Ubuntu 24.04.5, ap-southeast-2.
 
-| NVIDIA driver | nvidia-driver-620-server | 620.70.06 (CUDA 13.5) |
+
+
+
