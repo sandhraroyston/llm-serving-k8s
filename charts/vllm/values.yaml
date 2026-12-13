@@ -64,9 +64,26 @@ extraEnv: []                  # extra container env vars (list of {name, value})
 # ---- Later phases (templates added then) ----
 metrics:
   serviceMonitor:
-    enabled: false            # Phase 3
+    enabled: true             # Phase 3: Prometheus scrapes /metrics
+    interval: 15s
+    scrapeTimeout: 10s
+    labels:
+      release: kps            # not required (kps selects all ServiceMonitors), kept for clarity
 alerts:
-  enabled: false              # Phase 3
+  enabled: true               # Phase 3: PrometheusRule with 5 alerts
+  targetDown:
+    for: 1m
+  highP95Latency:
+    seconds: 10               # placeholder until the T2/T3 numbers exist
+    for: 5m
+  highErrorRate:
+    ratio: 0.05               # 5% of /v1 requests returning 5xx
+    for: 5m
+  queueSaturated:
+    waiting: 5                # requests waiting in vLLM's queue
+    for: 2m
+  podRestarting:
+    window: 15m
 dashboard:
   enabled: false              # Phase 3
 tracing:

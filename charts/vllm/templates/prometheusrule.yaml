@@ -1,0 +1,68 @@
+{{- if .Values.alerts.enabled }}
+{{- /* Label selector shared by the vLLM series: Prometheus sets job = Service name, namespace = release namespace */}}
+{{- $sel := printf "namespace=%q,job=%q" .Release.Namespace (include "vllm.fullname" .) }}
+{{- $a := .Values.alerts }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "vllm.fullname" . }}
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: vllm
+      rules:
+        # absent(up == 1), not up == 0: scaling to 0 removes the target, so "up" has no series at all
+        - alert: VLLMTargetDown
+          expr: |-
+            absent(up{ {{- $sel -}} } == 1)
+          for: {{ $a.targetDown.for }}
+          labels:
+            severity: critical
+          annotations:
+            summary: "vLLM is not being scraped (down, restarting or scaled to 0)"
+            description: "No healthy vLLM scrape target in namespace {{ .Release.Namespace }} for {{ $a.targetDown.for }}."
+
+        - alert: VLLMHighP95Latency
+          expr: |-
+            histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket{ {{- $sel -}} }[5m]))) > {{ $a.highP95Latency.seconds }}
+          for: {{ $a.highP95Latency.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM p95 end-to-end latency is high"
+            description: "p95 latency is {{`{{ $value | humanizeDuration }}`}} (threshold {{ $a.highP95Latency.seconds }}s)."
+
+        # vLLM labels http_requests_total with status classes ("2xx", "5xx"), not codes
+        - alert: VLLMHighErrorRate
+          expr: |-
+            sum(rate(http_requests_total{ {{- $sel -}} ,handler=~"/v1/.*",status="5xx"}[5m]))
+              / sum(rate(http_requests_total{ {{- $sel -}} ,handler=~"/v1/.*"}[5m])) > {{ $a.highErrorRate.ratio }}
+          for: {{ $a.highErrorRate.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM API error rate is high"
+            description: "{{`{{ $value | humanizePercentage }}`}} of /v1 requests return 5xx (threshold {{ $a.highErrorRate.ratio }})."
+
+        # Same signal KEDA scales on in Phase 4
+        - alert: VLLMQueueSaturated
+          expr: |-
+            sum(vllm:num_requests_waiting{ {{- $sel -}} }) > {{ $a.queueSaturated.waiting }}
+          for: {{ $a.queueSaturated.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Requests are queueing in vLLM"
+            description: "{{`{{ $value }}`}} requests waiting (threshold {{ $a.queueSaturated.waiting }})."
+
+        # From kube-state-metrics; stays active for the whole window after a restart
+        - alert: VLLMPodRestarting
+          expr: |-
+            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",container="vllm",pod=~"{{ include "vllm.fullname" . }}-.*"}[{{ $a.podRestarting.window }}]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM container restarted"
+            description: "Pod {{`{{ $labels.pod }}`}} restarted in the last {{ $a.podRestarting.window }}."
+{{- end }}
