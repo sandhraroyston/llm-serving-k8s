@@ -12,7 +12,7 @@ model:
   name: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4
   servedModelName: ""         # empty = clients use the model name above
   dtype: half                 # T4 has no bfloat16
-  maxModelLen: 4096
+  maxModelLen: 8192
   gpuMemoryUtilization: 0.90  # share of GPU memory vLLM may use (weights + activations + KV cache)
   extraArgs: []               # e.g. ["--enforce-eager"] or ["--attention-backend=TRITON_ATTN"]
 
