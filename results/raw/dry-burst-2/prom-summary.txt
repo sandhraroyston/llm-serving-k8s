@@ -1,0 +1,5 @@
+test dry-burst-2 · server = Prometheus (vLLM), client = k6 · latencies in s
+window      VUs   sec   req/s   tok/s     p50     p95   k6p95  ttft95   itl50   5xx%  wait   kv%  rep
+run           -   363   2.493 159.084   3.777   4.926   4.791    4.75   0.018      0     6 5.088    2
+s1_vus10     10   360   2.493 159.084   3.777   4.926   4.791    4.75   0.018      0     6 5.088    2
+(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)

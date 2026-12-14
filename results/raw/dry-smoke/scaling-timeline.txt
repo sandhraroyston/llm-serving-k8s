@@ -1,0 +1,2 @@
+08:43:16 UTC  +-60s  available=1
+08:43:16 UTC  +-60s  desired=1

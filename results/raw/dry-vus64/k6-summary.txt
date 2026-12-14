@@ -1,0 +1,5 @@
+test=dry-vus64 profile=steady model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus64        64    896   14.93   955.7   0.00     4.47    4.50    4.50
+total: requests=897 errors=0.00% ok=100.00% gen_tokens=57344 p50=4.47s p95=4.50s per-request tok/s (median)=14.3
+thresholds failed: none

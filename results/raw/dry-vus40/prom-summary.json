@@ -1,0 +1,85 @@
+{
+  "test": "dry-vus40",
+  "prometheus": "http://10.43.204.129:9090",
+  "selector": {
+    "namespace": "llm",
+    "job": "vllm"
+  },
+  "note": "server-side (vLLM histograms, 15 s scrapes); k6 = client-side numbers of the same window",
+  "windows": [
+    {
+      "name": "run",
+      "start": 1797238686,
+      "end": 1797238747,
+      "vus": null,
+      "k6": {
+        "requests": 721,
+        "error_rate": 0,
+        "p50_s": 3.413291983,
+        "p95_s": 3.4399922299999997
+      },
+      "seconds": 61,
+      "prom": {
+        "requests": 707.6,
+        "req_per_s": 11.6,
+        "gen_tokens_per_s": 751.1111111111112,
+        "prompt_tokens_per_s": 632.9555555555556,
+        "e2e_p50_s": 3.75,
+        "e2e_p95_s": 4.875,
+        "e2e_p99_s": 4.975,
+        "ttft_p50_s": 0.17528957528957528,
+        "ttft_p95_s": 0.24305019305019304,
+        "itl_p50_s": 0.04838260918441909,
+        "itl_p95_s": 0.07267582994357695,
+        "queue_p95_s": 0.285,
+        "prefill_p95_s": 0.285,
+        "decode_p95_s": 4.875,
+        "error_rate_5xx": 0,
+        "waiting_max": 0,
+        "running_max": 40,
+        "kv_cache_usage_max": 0.04811715481171552,
+        "preemptions": 0,
+        "replicas_available_max": 1,
+        "replicas_desired_max": 1
+      }
+    },
+    {
+      "name": "s1_vus40",
+      "start": 1797238686,
+      "end": 1797238746,
+      "vus": 40,
+      "k6": {
+        "requests": 720,
+        "req_per_s": 12,
+        "gen_tokens_per_s": 768,
+        "error_rate": 0,
+        "p50_s": 3.413320794,
+        "p95_s": 3.4400097562
+      },
+      "seconds": 60,
+      "prom": {
+        "requests": 696,
+        "req_per_s": 11.6,
+        "gen_tokens_per_s": 751.1111111111111,
+        "prompt_tokens_per_s": 632.9555555555555,
+        "e2e_p50_s": 3.75,
+        "e2e_p95_s": 4.875,
+        "e2e_p99_s": 4.975,
+        "ttft_p50_s": 0.17528957528957528,
+        "ttft_p95_s": 0.24305019305019304,
+        "itl_p50_s": 0.04838260918441909,
+        "itl_p95_s": 0.07267582994357695,
+        "queue_p95_s": 0.285,
+        "prefill_p95_s": 0.285,
+        "decode_p95_s": 4.875,
+        "error_rate_5xx": 0,
+        "waiting_max": 0,
+        "running_max": 40,
+        "kv_cache_usage_max": 0.04811715481171552,
+        "preemptions": 0,
+        "replicas_available_max": 1,
+        "replicas_desired_max": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+
+[1;32m==> Before: active VLLM* alerts[0m
+[19:40:54] auto-sync OFF on root and vllm
+[19:40:54] scaling deploy/vllm to 0
+deployment.apps/vllm scaled
+
+[1;32m==> Waiting for VLLMTargetDown to fire (rule: absent(up==1) for 1m; expect pending ~15-30 s, firing ~75-90 s)[0m
+[19:40:55] +1s VLLMTargetDown=inactive
+[19:41:30] +36s VLLMTargetDown=pending
+[19:42:30] +96s VLLMTargetDown=firing
+>>> Screenshot now: Prometheus http://localhost:9090/alerts (alert-firing.png). Press Enter to restore.
+[19:43:39] restoring auto-sync on root (root then restores the vllm Application from Git)
+
+[1;32m==> Waiting for Argo CD to scale vllm back to 1, the pod to be Ready (warm start ~3 min) and the alert to resolve[0m
+[19:43:40] +1s ready=0 alert=firing
+[19:46:40] +181s ready=1 alert=firing
+[19:46:45] +186s ready=1 alert=inactive
+NAME   SYNC     HEALTH    AUTO
+root   Synced   Healthy   map[prune:true selfHeal:true]
+vllm   Synced   Healthy   map[prune:true selfHeal:true]
+Timeline saved in /home/ubuntu/obs/alert-test-20261213-194054.log
