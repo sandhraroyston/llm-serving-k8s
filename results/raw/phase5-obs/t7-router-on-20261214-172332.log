@@ -1,0 +1,33 @@
+
+==> helm upgrade --install t7-router oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v1.1.0 
+Release "t7-router" does not exist. Installing it now.
+Pulled: ghcr.io/llm-d/charts/llm-d-router-standalone:v1.1.0
+Digest: sha256:e9ed08d7d645b4339b2d71b940cfd8515cd8d7db15df34b9f6c77b0717ed80ad
+NAME: t7-router
+LAST DEPLOYED: Mon Dec 14 17:23:34 2026
+NAMESPACE: llm
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+NAME                            READY   STATUS    RESTARTS   AGE   IP            NODE              NOMINATED NODE   READINESS GATES
+t7-router-epp-d9dfd64b5-cf5s8   2/2     Running   0          13s   10.42.0.200   ip-172-31-11-74   <none>           <none>
+NAME                          TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                      AGE
+t7-router-epp                 ClusterIP   10.43.146.185   <none>        9002/TCP,9090/TCP,8081/TCP   13s
+t7-router-epp-model-servers   ClusterIP   None            <none>        8000/TCP                     13s
+
+==> 6 chat requests through http://t7-router-epp.llm:8081 (ClusterIP 10.43.146.185), one connection each
+  request 1: HTTP 200 0.149955s
+  request 2: HTTP 200 0.210460s
+  request 3: HTTP 200 0.147019s
+  request 4: HTTP 200 0.189727s
+  request 5: HTTP 200 0.182946s
+  request 6: HTTP 200 0.183922s
+
+==> where they went (Envoy access log)
+  vllm-55775b59f9-7j7xz                  6 requests  (HTTP 200:6)
+
+==> EPP log: errors/warnings (last 200 lines)
+  none
+
+k6 through the router (keep-alive on):
+  make test NAME=t7-epp PROFILE=steady ARGS='VUS=10 DURATION_S=360 CONN_REUSE=true BASE_URL=http://t7-router-epp.llm:8081 MODEL=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4'

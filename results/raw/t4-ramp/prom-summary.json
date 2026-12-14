@@ -1,0 +1,123 @@
+{
+  "test": "t4-ramp",
+  "prometheus": "http://10.43.204.129:9090",
+  "selector": {
+    "namespace": "llm",
+    "job": "vllm"
+  },
+  "note": "server-side (vLLM histograms, 15 s scrapes); k6 = client-side numbers of the same window",
+  "windows": [
+    {
+      "name": "run",
+      "start": 1797266697,
+      "end": 1797267421,
+      "vus": null,
+      "k6": {
+        "requests": 1105,
+        "error_rate": 0,
+        "p50_s": 3.538389182,
+        "p95_s": 6.5820225061999995
+      },
+      "seconds": 724,
+      "prom": {
+        "requests": 1099.612625422804,
+        "req_per_s": 1.5188019688160277,
+        "gen_tokens_per_s": 97.60205566094889,
+        "prompt_tokens_per_s": 83.83348975353631,
+        "e2e_p50_s": 3.5613773612562207,
+        "e2e_p95_s": 8.37600347242936,
+        "e2e_p99_s": 9.67520069448587,
+        "ttft_p50_s": 1.0134642268836795,
+        "ttft_p95_s": 4.613027425586142,
+        "itl_p50_s": 0.023385947491063246,
+        "itl_p95_s": 0.0705842548295708,
+        "queue_p95_s": 4.476612881982614,
+        "prefill_p95_s": 0.285,
+        "decode_p95_s": 4.693818174254438,
+        "error_rate_5xx": 0,
+        "waiting_max": 6,
+        "running_max": 8,
+        "kv_cache_usage_max": 0.045009784735812186,
+        "preemptions": 0,
+        "replicas_available_max": 2,
+        "replicas_desired_max": 2
+      }
+    },
+    {
+      "name": "s1_vus01",
+      "start": 1797266697,
+      "end": 1797267057,
+      "vus": 1,
+      "k6": {
+        "requests": 253,
+        "req_per_s": 0.7027777777777777,
+        "gen_tokens_per_s": 44.977777777777774,
+        "error_rate": 0,
+        "p50_s": 1.42337847,
+        "p95_s": 1.4333846162
+      },
+      "seconds": 360,
+      "prom": {
+        "requests": 251.83612753623188,
+        "req_per_s": 0.6995447987117552,
+        "gen_tokens_per_s": 44.83203581320451,
+        "prompt_tokens_per_s": 38.42898550724638,
+        "e2e_p50_s": 1.250996666638317,
+        "e2e_p95_s": 1.4768936666128023,
+        "e2e_p99_s": 1.4969733999438677,
+        "ttft_p50_s": 0.030356940690964868,
+        "ttft_p95_s": 0.03967818731283325,
+        "itl_p50_s": 0.017504725537716065,
+        "itl_p95_s": 0.024258978521660524,
+        "queue_p95_s": 0.285,
+        "prefill_p95_s": 0.285,
+        "decode_p95_s": 1.475,
+        "error_rate_5xx": 0,
+        "waiting_max": 0,
+        "running_max": 1,
+        "kv_cache_usage_max": 0.015655577299412915,
+        "preemptions": 0,
+        "replicas_available_max": 1,
+        "replicas_desired_max": 1
+      }
+    },
+    {
+      "name": "s2_vus10",
+      "start": 1797267057,
+      "end": 1797267417,
+      "vus": 10,
+      "k6": {
+        "requests": 852,
+        "req_per_s": 2.3666666666666667,
+        "gen_tokens_per_s": 151.46666666666667,
+        "error_rate": 0,
+        "p50_s": 3.7358249645,
+        "p95_s": 6.6352846057
+      },
+      "seconds": 360,
+      "prom": {
+        "requests": 834.0052602006688,
+        "req_per_s": 2.316681278335191,
+        "gen_tokens_per_s": 148.73593976960237,
+        "prompt_tokens_per_s": 127.58728737272389,
+        "e2e_p50_s": 4.076577218421279,
+        "e2e_p95_s": 8.793105328930565,
+        "e2e_p99_s": 9.758621065786112,
+        "ttft_p50_s": 2.0461279464551514,
+        "ttft_p95_s": 4.715657594416436,
+        "itl_p50_s": 0.035144147631052496,
+        "itl_p95_s": 0.07170512941986766,
+        "queue_p95_s": 4.616085443100657,
+        "prefill_p95_s": 0.285,
+        "decode_p95_s": 4.76993501355277,
+        "error_rate_5xx": 0,
+        "waiting_max": 6,
+        "running_max": 8,
+        "kv_cache_usage_max": 0.045009784735812186,
+        "preemptions": 0,
+        "replicas_available_max": 2,
+        "replicas_desired_max": 2
+      }
+    }
+  ]
+}

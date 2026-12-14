@@ -1,0 +1,10 @@
+test t4-ramp: per vLLM pod, k6 window 16:44:57-16:57:01 UTC (+30 s)
+requests:
+  vllm-55775b59f9-7j7xz	891.2
+  vllm-55775b59f9-5wbhb	225.7
+max running:
+  vllm-55775b59f9-7j7xz	4
+  vllm-55775b59f9-5wbhb	4
+max waiting:
+  vllm-55775b59f9-7j7xz	6
+  vllm-55775b59f9-5wbhb	3

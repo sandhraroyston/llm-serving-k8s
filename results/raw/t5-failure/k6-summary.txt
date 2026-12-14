@@ -1,0 +1,5 @@
+test=t5-failure profile=steady model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus10        10   1192    2.48   158.1   0.50     3.43    6.63    8.13
+total: requests=1192 errors=0.50% ok=99.50% gen_tokens=75904 p50=3.43s p95=6.63s per-request tok/s (median)=18.7
+thresholds failed: none
