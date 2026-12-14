@@ -1,3 +1,4 @@
+# BRANCH timeslice ONLY: same as main plus values-timeslice.yaml (1 GPU advertised as 2). Never merge into main.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -17,6 +18,7 @@ spec:
         releaseName: nvidia-device-plugin
         valueFiles:
           - $values/platform/nvidia-device-plugin/values.yaml
+          - $values/platform/nvidia-device-plugin/values-timeslice.yaml   # time-slicing: nvidia.com/gpu = 2
     - repoURL: https://github.com/sandhraroyston/llm-serving-k8s.git
       targetRevision: main
       ref: values

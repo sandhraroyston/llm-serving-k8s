@@ -1,5 +1,6 @@
-# vLLM, managed by Argo CD. Kept OUT of argocd/apps/ until S8, so Argo CD doesn't deploy the chart
-# before the plain `helm install` test in S7. In S8: git mv argocd/apps-pending/vllm.yaml argocd/apps/
+# vLLM, managed by Argo CD.
+# BRANCH timeslice ONLY: same as main plus values-timeslice.yaml (gpu-mem 0.45, max-num-seqs 4, KEDA 1-2 pods).
+# Never merge into main. Switch with ./scripts/timeslice.sh on|off (moves the root app between main and timeslice).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -19,6 +20,7 @@ spec:
       releaseName: vllm
       valueFiles:
         - values.yaml
+        - values-timeslice.yaml           # KEDA scaling test overlay (charts/vllm/values-timeslice.yaml)
   destination:
     server: https://kubernetes.default.svc
     namespace: llm
