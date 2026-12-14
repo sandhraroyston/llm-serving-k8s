@@ -1,0 +1,48 @@
+# k6 load test as an in-cluster Job (ADR-10): no port-forward between the load generator and vLLM.
+# Started by loadtest/run.sh, which first creates two ConfigMaps in namespace llm:
+#   k6-script : k6-chat.js + prompts.json (mounted at /scripts)
+#   k6-env    : PROFILE, TEST_NAME and any KEY=VALUE overrides (MAX_TOKENS, STAGE_SECONDS, ...)
+# Not managed by Argo CD (it's a one-off run, not desired state).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-chat
+  namespace: llm
+  labels:
+    app.kubernetes.io/name: k6
+    app.kubernetes.io/part-of: llm-serving-k8s
+spec:
+  backoffLimit: 0                 # a failed run is a result, never retry it
+  ttlSecondsAfterFinished: 86400  # run.sh deletes the previous Job anyway; this cleans up forgotten ones
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false   # same reason as vLLM: no VLLM_* service-link env vars in the pod
+      containers:
+        - name: k6
+          image: grafana/k6:2.4.0
+          args: ["run", "--quiet", "/scripts/k6-chat.js"]
+          envFrom:
+            - configMapRef:
+                name: k6-env
+          env:
+            - name: K6_NO_USAGE_REPORT
+              value: "true"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: k6-script
