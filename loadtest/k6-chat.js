@@ -11,8 +11,11 @@
 //   TEMPERATURE    default 0     (set explicitly: vLLM otherwise applies the model's generation_config,
 //   TOP_P          default 1      Llama 3.1 = temperature 0.6 / top_p 0.9, found in the Phase 3 traces)
 //   IGNORE_EOS     default true  (vLLM extra param: always generate exactly MAX_TOKENS tokens → equal work per request)
+//   RAMP_VUS       ramp profile: comma-separated VU levels, one stage each (default 1,5,10,20,40,64 = T3;
+//                  T4 on the timeslice setup: RAMP_VUS=1,5,10,20)
 //   STAGE_SECONDS  ramp profile: seconds per stage (default 180; use 300 for the KEDA test so scale-up can finish)
 //   VUS, DURATION_S  steady profile: VUs (default 10) and seconds (default 120)
+//   MAX_VUS        upper limit for any VU level (default 64: what one k6 Job with a 1-CPU limit was tested with)
 //   SLEEP_S        think time between requests per VU (default 0 = closed loop, back to back)
 //   CONN_REUSE     default false = a new TCP connection per request. Kubernetes Services balance per
 //                  CONNECTION (kube-proxy), so with keep-alive every VU stays on the pod it first reached and a
@@ -36,6 +39,21 @@ const SLEEP_S = Number(env('SLEEP_S', 0));
 const STAGE_S = Number(env('STAGE_SECONDS', 180));
 const CONN_REUSE = env('CONN_REUSE', 'false') === 'true';
 const RAMP_S = 10; // seconds to move between VU levels at the start of each stage
+const MAX_VUS = Number(env('MAX_VUS', 64));
+
+// RAMP_VUS="1,5,10" -> [1, 5, 10]; every level a whole number from 1 to MAX_VUS.
+export function parseVus(text) {
+  const levels = String(text).split(',').map((x) => x.trim()).filter((x) => x !== '');
+  if (levels.length === 0) throw new Error('RAMP_VUS is empty (example: RAMP_VUS=1,5,10,20,40,64)');
+  return levels.map((x) => {
+    const n = Number(x);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_VUS) {
+      throw new Error(`bad VU level '${x}' (whole number 1..${MAX_VUS}; raise MAX_VUS to go higher)`);
+    }
+    return n;
+  });
+}
+if (!(STAGE_S > RAMP_S)) throw new Error(`STAGE_SECONDS must be > ${RAMP_S}`);
 
 // Each stage = [VUs, seconds]. Requests are tagged with their stage, so the summary has p50/p95,
 // req/s and tokens/s per stage (T3 needs them per VU level).
@@ -43,8 +61,8 @@ const PROFILES = {
   smoke:    [[2, 60]],                                         // S11 dry run
   warmup:   [[1, 120]],                                        // T1 (results discarded)
   baseline: [[1, 300]],                                        // T2 best-case latency
-  ramp:     [[1, STAGE_S], [5, STAGE_S], [10, STAGE_S], [20, STAGE_S]],   // T3 / T4
-  steady:   [[Number(env('VUS', 10)), Number(env('DURATION_S', 120))]],   // S12 dry burst, T5
+  ramp:     parseVus(env('RAMP_VUS', '1,5,10,20,40,64')).map((v) => [v, STAGE_S]),   // T3 / T4
+  steady:   [[parseVus(env('VUS', 10))[0], Number(env('DURATION_S', 120))]],      // S12 dry burst, T5
 };
 if (!PROFILES[PROFILE]) throw new Error(`unknown PROFILE ${PROFILE} (use ${Object.keys(PROFILES).join(' | ')})`);
 
@@ -59,11 +77,14 @@ const promptTokens = new Counter('prompt_tokens');      // prompt tokens (incl. 
 const reqTokS = new Trend('req_tokens_per_s');          // completion tokens / request duration, per request
 const okRate = new Rate('ok');                          // 200 + a completion with the expected length
 
-// Per-stage submetrics only appear in the summary if a threshold names them, so each stage gets
-// always-true thresholds; the real pass/fail thresholds are the global ones.
+// Submetrics only appear in the summary if a threshold names them, so each stage (and the chat requests as a
+// whole, without setup's GET /v1/models) gets always-true thresholds; the real pass/fail thresholds are the
+// first two.
 const thresholds = {
-  http_req_failed: ['rate<0.01'],   // T3: "max req/s with < 1% errors"
+  'http_req_failed{name:chat}': ['rate<0.01'],   // T3: "max req/s with < 1% errors"
   ok: ['rate>0.99'],
+  'http_reqs{name:chat}': ['count>=0'],
+  'http_req_duration{name:chat}': ['max>=0'],
 };
 for (const s of STAGES) {
   thresholds[`http_req_duration{stage:${s.name}}`] = ['max>=0'];
@@ -182,14 +203,16 @@ export function buildReport(data) {
     offset += s.seconds;
     return row;
   });
+  // Totals = chat requests only (setup's GET /v1/models is not a test request: Session 4 totals were +1).
+  const chatDur = M['http_req_duration{name:chat}'];
   const total = {
-    requests: val(M.http_reqs, 'count'),
-    error_rate: val(M.http_req_failed, 'rate'),
+    requests: val(M['http_reqs{name:chat}'], 'count'),
+    error_rate: val(M['http_req_failed{name:chat}'], 'rate'),
     ok_rate: val(M.ok, 'rate'),
     gen_tokens: val(M.gen_tokens, 'count'),
     prompt_tokens: val(M.prompt_tokens, 'count'),
-    p50_s: val(M.http_req_duration, 'med') === null ? null : val(M.http_req_duration, 'med') / 1000,
-    p95_s: val(M.http_req_duration, 'p(95)') === null ? null : val(M.http_req_duration, 'p(95)') / 1000,
+    p50_s: val(chatDur, 'med') === null ? null : val(chatDur, 'med') / 1000,
+    p95_s: val(chatDur, 'p(95)') === null ? null : val(chatDur, 'p(95)') / 1000,
     req_tokens_per_s_med: val(M.req_tokens_per_s, 'med'),
   };
   const thresholdsFailed = Object.entries(M)

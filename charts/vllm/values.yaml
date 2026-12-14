@@ -76,7 +76,7 @@ alerts:
   targetDown:
     for: 1m
   highP95Latency:
-    seconds: 10               # placeholder until the T2/T3 numbers exist
+    seconds: 5              # placeholder until the T2/T3 numbers exist
     for: 5m
   highErrorRate:
     ratio: 0.05               # 5% of /v1 requests returning 5xx

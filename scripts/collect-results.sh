@@ -145,7 +145,8 @@ jq -r '
      + [ $d.replicas_available[] | {t: .[0], what: "available", v: .[1]} ])
   | group_by(.what) | map( reduce .[] as $x ([]; if length == 0 or .[-1].v != $x.v then . + [$x] else . end) ) | add
   | sort_by(.t)[]
-  | "\(.t | strftime("%H:%M:%S")) UTC  +\(.t - $d.run_start)s  \(.what)=\(.v)"' \
+    | (.t - $d.run_start) as $off
+  | "\(.t | strftime("%H:%M:%S")) UTC  \(if $off < 0 then "" else "+" end)\($off)s  \(.what)=\(.v)"' \
   "$DIR/prom-timeseries.json" > "$DIR/scaling-timeline.txt" 2>/dev/null || true
 echo
 echo "replica changes (desired/available), +s from the k6 start:"
