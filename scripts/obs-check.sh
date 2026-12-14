@@ -4,9 +4,9 @@
 #   ./scripts/obs-check.sh status          # Argo CD apps, vllm scrape target, vllm rule group, active alerts, dashboard
 #   ./scripts/obs-check.sh traffic [N] [C] # N chat requests (default 10), C at a time (default 1), via svc/vllm
 #   ./scripts/obs-check.sh alert-test      # VLLMTargetDown test: auto-sync off, scale to 0, wait firing, restore, wait resolved
-#   ./scripts/obs-check.sh startup         # current vllm pod: created -> Ready seconds, compile / cache log lines, cache folders
-#   ./scripts/obs-check.sh traces          # OTel Collector + Tempo: recent vllm traces and the attributes of one trace
-# Everything printed is also appended to ~/obs/<command>-<timestamp>.log
+#   ./scripts/obs-check.sh startup         # newest Running vllm pod: created -> Ready seconds, compile / cache / KV lines, cache folders
+#   ./scripts/obs-check.sh traces [kind]   # OTel Collector + Tempo: recent vllm traces (kind: request (default) | startup | all)
+# Everything printed is also appended to ~/obs/<command>-<timestamp>.log (without colour codes).
 set -euo pipefail
 
 NS=llm
@@ -15,9 +15,13 @@ CMD="${1:-status}"
 OUT_DIR="$HOME/obs"
 mkdir -p "$OUT_DIR"
 LOG_FILE="$OUT_DIR/${CMD}-$(date +%Y%m%d-%H%M%S).log"
-exec > >(tee -a "$LOG_FILE") 2>&1
 
-log()  { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+# Colour only when printing to a terminal (checked before stdout is redirected to tee); NO_COLOR=1 turns it off.
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then C_ON=$'\033[1;32m'; C_OFF=$'\033[0m'; else C_ON=""; C_OFF=""; fi
+# Terminal gets the output as is; the log file gets it with any ANSI escape codes removed (kubectl/curl never add any, but be safe).
+exec > >(tee >(sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' >>"$LOG_FILE")) 2>&1
+
+log()  { printf '\n%s==> %s%s\n' "$C_ON" "$*" "$C_OFF"; }
 ts()   { date +%H:%M:%S; }
 need() { command -v "$1" >/dev/null || { echo "missing: $1 (sudo apt-get install -y $1)"; exit 1; }; }
 need jq; need curl; need kubectl
@@ -167,21 +171,33 @@ alert_test() {
 }
 
 # ---------------------------------------------------------------------------------------------
+newest_pod() {  # newest vllm pod in phase $1 (empty if none). Skips Failed leftovers such as UnexpectedAdmissionError.
+  kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$APP" --field-selector="status.phase=$1" \
+    --sort-by=.metadata.creationTimestamp -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | tail -n 1
+}
+
 startup() {
-  local pod created ready
-  pod=$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$APP" -o jsonpath='{.items[0].metadata.name}')
+  local pod created ready others
+  pod=$(newest_pod Running)
+  if [[ -z "$pod" ]]; then
+    pod=$(newest_pod Pending)
+    [[ -z "$pod" ]] && { echo "no Running or Pending $APP pod in $NS"; kubectl -n "$NS" get pods; return 1; }
+    echo "no Running pod yet: showing Pending pod $pod"
+  fi
+  others=$(kubectl -n "$NS" get pods -l app.kubernetes.io/instance="$APP" --no-headers 2>/dev/null | awk -v p="$pod" '$1 != p' || true)
+  [[ -n "$others" ]] && { echo "other vllm pods (ignored; delete Failed/Error leftovers with kubectl -n $NS delete pod <name>):"; echo "$others"; }
   created=$(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.metadata.creationTimestamp}')
   ready=$(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}')
   log "Pod $pod"
   echo "created $created  ready $ready  restarts $(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.containerStatuses[0].restartCount}')"
   if [[ -n "$ready" ]] && kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -q True; then
-    echo "START (pod created -> Ready): $(( $(date -d "$ready" +%s) - $(date -d "$created" +%s) )) s   (Phase 2 warm start: 174 s)"
+    echo "START (pod created -> Ready): $(( $(date -d "$ready" +%s) - $(date -d "$created" +%s) )) s   (Phase 3: warm + compile cache 122 s, cold compile cache 190 s; Phase 2 warm 174 s)"
   else
     echo "not Ready yet"
   fi
-  log "Startup log lines (model load, compile, cache, CUDA graphs, tracing)"
+  log "Startup log lines (model load, compile, KV cache, CUDA graphs, tracing)"
   kubectl -n "$NS" logs "$pod" -c vllm 2>/dev/null |
-    grep -E 'Model loading took|torch.compile|compil|[Cc]ache|CUDA graph|init engine|otlp|[Tt]rac(e|ing)|Application startup complete' |
+    grep -E 'Model loading took|torch.compile|compil|[Cc]ache|KV cache|[Mm]aximum concurrency|CUDA graph|init engine|otlp|[Tt]rac(e|ing)|Application startup complete' |
     grep -v 'GET /' | sed 's/^.*\(INFO\|WARNING\|ERROR\)/\1/' | head -40 || true
   log "Cache folders on the PVC"
   kubectl -n "$NS" exec "$pod" -c vllm -- sh -c 'du -sh /root/.cache/huggingface/* 2>/dev/null; env | grep -E "^(VLLM_CACHE_ROOT|TRITON_CACHE_DIR|OTEL_)"'
@@ -189,12 +205,19 @@ startup() {
 
 # ---------------------------------------------------------------------------------------------
 traces() {
-  local tempo q
+  local kind="${1:-request}" tempo q
   tempo="${TEMPO:-$(svc_url observability tempo 3200)}"
+  # TraceQL matches a trace if ANY span matches, so filter on the span name (not "name != ..."):
+  # every finished request = one root span "llm_request"; every vLLM start = "Overall Loading" (51 spans).
+  case "$kind" in
+    request) q='{resource.service.name="vllm" && name="llm_request"}' ;;
+    startup) q='{resource.service.name="vllm" && name="Overall Loading"}' ;;
+    all)     q='{resource.service.name="vllm"}' ;;
+    *) echo "traces kind must be request | startup | all"; exit 1 ;;
+  esac
   log "OTel Collector: last log lines with errors (empty = good)"
   kubectl -n observability logs deploy/otel-collector --since=30m 2>/dev/null | grep -iE 'error|fail|refused' | tail -5 || true
-  log "Tempo ($tempo): last vllm traces"
-  q='{resource.service.name="vllm"}'
+  log "Tempo ($tempo): last vllm traces, TraceQL $q  (new spans can take ~1 min to be searchable)"
   curl -fsS --max-time 10 -G "$tempo/api/search" --data-urlencode "q=$q" --data-urlencode "limit=10" \
     --data-urlencode "start=$(( $(date +%s) - 3600 ))" --data-urlencode "end=$(date +%s)" |
     tee "$OUT_DIR/traces-last.json" |
@@ -206,7 +229,7 @@ traces() {
   log "Span attributes of trace $id"
   curl -fsS --max-time 10 -H 'Accept: application/json' "$tempo/api/traces/$id" |
     jq -r '[.. | objects | select(has("attributes")) | .attributes[]? | "\(.key) = \(.value | to_entries[0].value)"] | unique[]' | head -40
-  echo "Grafana: Explore -> Tempo -> TraceQL {resource.service.name=\"vllm\"}  (or paste the trace ID)"
+  echo "Grafana: Explore -> Tempo -> TraceQL $q  (clear any trace ID from the query box first)"
 }
 
 case "$CMD" in
@@ -214,6 +237,6 @@ case "$CMD" in
   traffic)    traffic "${2:-10}" "${3:-1}" ;;
   alert-test) alert_test ;;
   startup)    startup ;;
-  traces)     traces ;;
-  *) echo "Usage: $0 status | traffic [N] [C] | alert-test | startup | traces"; exit 1 ;;
+  traces)     traces "${2:-request}" ;;
+  *) echo "Usage: $0 status | traffic [N] [C] | alert-test | startup | traces [request|startup|all]"; exit 1 ;;
 esac

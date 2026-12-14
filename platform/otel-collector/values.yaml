@@ -1,4 +1,6 @@
 # One Collector Deployment: receives OTLP traces from vLLM, batches them, forwards them to Tempo.
+# Traces only: the chart's default logs + metrics pipelines (Collector self-metrics scraped by the
+# prometheus receiver -> debug exporter) are removed, they only printed debug lines every 10 s.
 mode: deployment
 fullnameOverride: otel-collector   # Service: otel-collector.observability:4317 (gRPC) / :4318 (HTTP)
 replicaCount: 1
@@ -28,15 +30,19 @@ config:
   receivers:
     jaeger: null
     zipkin: null
+    prometheus: null        # only fed the default metrics pipeline
   processors:
     batch: {}
   exporters:
+    debug: null             # only used by the default logs/metrics pipelines
     otlp_grpc/tempo:
       endpoint: tempo.observability:4317
       tls:
         insecure: true
   service:
     pipelines:
+      logs: null
+      metrics: null
       traces:
         receivers: [otlp]
         processors: [memory_limiter, batch]
