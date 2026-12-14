@@ -1,0 +1,62 @@
+# T7 (optional, Session 5): request-level routing in front of vLLM with the llm-d Router in standalone mode
+# = Endpoint Picker (EPP) + Envoy sidecar, no Gateway, no InferencePool CRDs (ADR-26).
+# Chart: oci://ghcr.io/llm-d/charts/llm-d-router-standalone v1.1.0 (the EPP moved there from the Gateway API
+# Inference Extension repo in GIE v1.6). Installed and removed by scripts/t7-router.sh (plain Helm, not Argo CD:
+# a time-boxed test, like ADR-21). Clients send requests to http://t7-router-epp.llm:8081.
+#
+# Metric names checked against vLLM v0.26 (Session 2 /metrics): the EPP reads vllm:num_requests_waiting,
+# vllm:num_requests_running, vllm:kv_cache_usage_perc and vllm:cache_config_info (all present);
+# vllm:lora_requests_info is absent without LoRA adapters and is skipped by the EPP (no error).
+router:
+  modelServers:
+    type: vllm
+    protocol: http
+    # The vLLM pods of charts/vllm (selector labels); k6 Job pods don't carry them.
+    matchLabels:
+      app.kubernetes.io/name: vllm
+      app.kubernetes.io/instance: vllm
+    targetPorts:
+      - number: 8000
+
+  # Standalone with an endpoint selector: the EPP watches the vLLM pods by label, no InferencePool object.
+  inferencePool:
+    create: false
+
+  epp:
+    replicas: 1
+    image:
+      registry: ghcr.io/llm-d
+      repository: llm-d-router-endpoint-picker
+      tag: v1.1.0               # chart default is "main" (moving); pin to the release
+      pullPolicy: IfNotPresent
+    # Chart defaults (8 CPU / 8 Gi requested) are sized for GPU fleets; one 4-vCPU / 16 GB node with two vLLM
+    # pods has ~8.6 GiB free. Two endpoints and < 20 req/s need very little.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+  proxy:
+    enabled: true
+    proxyType: envoy
+    mode: sidecar             # Envoy in the EPP pod
+    failOpen: true            # EPP unreachable -> Envoy load-balances over the vLLM pods itself
+    # vLLM closes idle HTTP keep-alive connections after 5 s (VLLM_HTTP_TIMEOUT_KEEP_ALIVE); Envoy must close
+    # first, or a request sent on a connection as vLLM closes it fails with a 503 (chart comment).
+    upstreamIdleTimeout: 4s
+    resources:                # chart default 4 CPU / 8 Gi requested
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+  monitoring:
+    prometheus:
+      enabled: false          # EPP metrics not needed for T7 (would add a ServiceMonitor + cluster RBAC)
+  tracing:
+    enabled: false
+  latencyPredictor:
+    enabled: false

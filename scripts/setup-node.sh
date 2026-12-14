@@ -4,6 +4,7 @@
 #   ./scripts/setup-node.sh cluster   # NVIDIA container toolkit, k3s, kubeconfig, node label, Helm
 #   ./scripts/setup-node.sh argocd    # Argo CD + Application health check, prints the admin password
 #   ./scripts/setup-node.sh access    # NodePort for the Argo CD UI + prints the SSH tunnel command
+#   ./scripts/setup-node.sh boot-cleanup  # systemd unit: delete UnexpectedAdmissionError pods after every boot
 # Every stage is safe to re-run.
 set -euo pipefail
 
