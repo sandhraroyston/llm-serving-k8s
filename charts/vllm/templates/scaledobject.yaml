@@ -1,0 +1,49 @@
+{{- if .Values.autoscaling.enabled }}
+# KEDA scales the vllm Deployment on vLLM's own queue (ADR-6): requests waiting for a free slot.
+# KEDA creates and owns the HPA "keda-hpa-<name>"; the Deployment then has no replicas field (deployment.yaml),
+# so Argo CD and the HPA don't fight over it. Only rendered when autoscaling.enabled (timeslice branch).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "vllm.fullname" . }}
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "vllm.fullname" . }}
+  minReplicaCount: {{ .Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.autoscaling.maxReplicas }}
+  pollingInterval: {{ .Values.autoscaling.pollingInterval }}
+  # cooldownPeriod only applies to scaling to 0; with minReplicas >= 1 the HPA scaleDown behavior below decides.
+  cooldownPeriod: {{ .Values.autoscaling.cooldownPeriod }}
+  fallback:                       # Prometheus unreachable for 3 polls -> hold this many replicas
+    failureThreshold: 3
+    replicas: {{ .Values.autoscaling.fallbackReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: {{ .Values.autoscaling.scaleUp.stabilizationSeconds }}
+          policies:
+            - type: Pods
+              value: {{ .Values.autoscaling.scaleUp.pods }}
+              periodSeconds: {{ .Values.autoscaling.scaleUp.periodSeconds }}
+        scaleDown:
+          stabilizationWindowSeconds: {{ .Values.autoscaling.scaleDown.stabilizationSeconds }}
+          policies:
+            - type: Pods
+              value: {{ .Values.autoscaling.scaleDown.pods }}
+              periodSeconds: {{ .Values.autoscaling.scaleDown.periodSeconds }}
+  triggers:
+    - type: prometheus
+      metricType: AverageValue    # desired replicas = ceil(query result / threshold)
+      metadata:
+        serverAddress: {{ .Values.autoscaling.prometheusAddress | quote }}
+        {{- if .Values.autoscaling.query }}
+        query: {{ .Values.autoscaling.query | quote }}
+        {{- else }}
+        query: {{ printf "sum(vllm:num_requests_waiting{namespace=\"%s\",job=\"%s\"}) or vector(0)" .Release.Namespace (include "vllm.fullname" .) | quote }}
+        {{- end }}
+        threshold: {{ .Values.autoscaling.threshold | quote }}
+        ignoreNullValues: "true"  # no data (e.g. during a restart) counts as 0, not an error
+{{- end }}

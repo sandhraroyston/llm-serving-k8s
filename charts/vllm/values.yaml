@@ -94,7 +94,23 @@ tracing:
   serviceName: vllm
   detailedTraces: []          # e.g. ["model"] or ["all"]: extra timing spans, costs throughput; keep off for load tests
 autoscaling:
-  enabled: false              # Phase 4: KEDA on vllm:num_requests_waiting (values-timeslice.yaml)
+  enabled: false              # Phase 4: KEDA on vllm:num_requests_waiting (turned on in values-timeslice.yaml)
+  minReplicas: 1
+  maxReplicas: 2              # one T4 time-sliced into 2 (timeslice branch)
+  pollingInterval: 15         # s between KEDA queries (= the Prometheus scrape interval)
+  cooldownPeriod: 300         # only for scaling to 0, unused with minReplicas 1
+  prometheusAddress: http://kps-kube-prometheus-stack-prometheus.monitoring.svc:9090
+  query: ""                   # empty = sum(vllm:num_requests_waiting{namespace,job}) or vector(0)
+  threshold: 2                # waiting requests per replica: 1-2 waiting -> 1 pod, 3-4 -> 2 pods
+  fallbackReplicas: 1         # if Prometheus can't be queried 3 times in a row
+  scaleUp:
+    stabilizationSeconds: 0   # react at once (a new pod still needs ~2 min to load the model)
+    pods: 1
+    periodSeconds: 30
+  scaleDown:
+    stabilizationSeconds: 120 # queue must stay low for 2 min before a pod is removed
+    pods: 1
+    periodSeconds: 60
 
 nameOverride: ""
 fullnameOverride: ""
