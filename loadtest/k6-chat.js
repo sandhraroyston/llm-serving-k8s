@@ -14,6 +14,9 @@
 //   STAGE_SECONDS  ramp profile: seconds per stage (default 180; use 300 for the KEDA test so scale-up can finish)
 //   VUS, DURATION_S  steady profile: VUs (default 10) and seconds (default 120)
 //   SLEEP_S        think time between requests per VU (default 0 = closed loop, back to back)
+//   CONN_REUSE     default false = a new TCP connection per request. Kubernetes Services balance per
+//                  CONNECTION (kube-proxy), so with keep-alive every VU stays on the pod it first reached and a
+//                  pod added by KEDA gets no traffic (Session 4: scaled pod served 0 requests). true = keep-alive.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
@@ -31,6 +34,7 @@ const TOP_P = Number(env('TOP_P', 1));
 const IGNORE_EOS = env('IGNORE_EOS', 'true') === 'true';
 const SLEEP_S = Number(env('SLEEP_S', 0));
 const STAGE_S = Number(env('STAGE_SECONDS', 180));
+const CONN_REUSE = env('CONN_REUSE', 'false') === 'true';
 const RAMP_S = 10; // seconds to move between VU levels at the start of each stage
 
 // Each stage = [VUs, seconds]. Requests are tagged with their stage, so the summary has p50/p95,
@@ -81,6 +85,7 @@ export const options = {
     },
   },
   thresholds,
+  noConnectionReuse: !CONN_REUSE,   // see CONN_REUSE above
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
   discardResponseBodies: false,
 };
@@ -193,7 +198,7 @@ export function buildReport(data) {
   return {
     test_name: TEST_NAME, profile: PROFILE, base_url: BASE_URL,
     model: data.setup_data ? data.setup_data.model : null,
-    request: { max_tokens: MAX_TOKENS, temperature: TEMPERATURE, top_p: TOP_P, ignore_eos: IGNORE_EOS, sleep_s: SLEEP_S, prompts: PROMPTS.length },
+    request: { max_tokens: MAX_TOKENS, temperature: TEMPERATURE, top_p: TOP_P, ignore_eos: IGNORE_EOS, sleep_s: SLEEP_S, conn_reuse: CONN_REUSE, prompts: PROMPTS.length },
     planned_seconds: TOTAL_S, scenario_start_ms: t0,
     stages, total, thresholds_failed: thresholdsFailed,
     k6: data,
@@ -203,7 +208,7 @@ export function buildReport(data) {
 export function handleSummary(data) {
   const r = buildReport(data);
   const lines = [
-    `test=${r.test_name} profile=${r.profile} model=${r.model} max_tokens=${MAX_TOKENS} temperature=${TEMPERATURE} top_p=${TOP_P} ignore_eos=${IGNORE_EOS}`,
+    `test=${r.test_name} profile=${r.profile} model=${r.model} max_tokens=${MAX_TOKENS} temperature=${TEMPERATURE} top_p=${TOP_P} ignore_eos=${IGNORE_EOS} conn_reuse=${CONN_REUSE}`,
     'stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s',
     ...r.stages.map((s) => [
       s.stage.padEnd(13), String(s.vus).padStart(4), String(s.requests).padStart(6),
