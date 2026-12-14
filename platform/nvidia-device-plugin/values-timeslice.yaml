@@ -1,0 +1,15 @@
+# Overlay for the KEDA scaling test: the device plugin advertises the single T4 as 2 nvidia.com/gpu (time-slicing),
+# so the scheduler can place a second vLLM pod. The pods share the GPU's compute (taking turns) and its memory
+# (no isolation: each vLLM limits itself with --gpu-memory-utilization 0.45). Loaded only by the `timeslice`
+# branch's argocd/apps/nvidia-device-plugin.yaml, on top of values.yaml.
+config:
+  map:
+    default: |-
+      version: v1
+      sharing:
+        timeSlicing:
+          renameByDefault: false          # keep the resource name nvidia.com/gpu (the vLLM chart requests it)
+          failRequestsGreaterThanOne: false
+          resources:
+            - name: nvidia.com/gpu
+              replicas: 2

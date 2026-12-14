@@ -1,0 +1,17 @@
+# Overlay for the KEDA scaling test (Phase 4 S12; Phase 5 T4/T5). Loaded only by the `timeslice` branch's
+# argocd/apps/vllm.yaml (valueFiles: values.yaml + values-timeslice.yaml); main never uses it.
+# The device plugin advertises the one T4 as 2 GPUs (platform/nvidia-device-plugin/values-timeslice.yaml),
+# so up to 2 vLLM pods share it: each gets a bit less than half the GPU memory.
+model:
+  gpuMemoryUtilization: 0.45        # 2 x 0.45 = 0.90 of the T4, the same total as the baseline
+  maxModelLen: 2048                 # our requests are ~110 tokens; a shorter max length reserves less memory
+  extraArgs:
+    # Per-pod capacity: at most 4 requests run at once, the rest wait in vLLM's queue. Without a cap, vLLM runs
+    # hundreds of our short requests at once, num_requests_waiting stays 0 and KEDA never scales (ADR-6).
+    - --max-num-seqs=4
+    # Smaller prefill chunks -> smaller activation peak when vLLM profiles memory, so the KV cache still fits
+    # in 0.45 next to 5.4 GiB of weights. If the pod still fails with a KV-cache / memory error, add
+    # --enforce-eager (no CUDA graphs: ~0.6 GiB freed, slower decode).
+    - --max-num-batched-tokens=512
+autoscaling:
+  enabled: true                     # ScaledObject: 1-2 replicas on sum(vllm:num_requests_waiting), threshold 2
