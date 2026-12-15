@@ -62,6 +62,7 @@ collect_window() {  # collect_window <start> <end> -> JSON object with all metri
     ttft_avg_s tpot_avg_s
     gpu_dram_avg gpu_sm_avg gpu_sm_occupancy_avg gpu_tensor_avg gpu_fp32_avg
     gpu_power_avg_w gpu_clock_avg_mhz gpu_power_cap_share gpu_temp_max_c gpu_energy_j
+    spec_accept_rate spec_tokens_per_draft
   )
   local -a exprs=(
     "sum(increase(vllm:e2e_request_latency_seconds_count{$SEL}[$r]))"
@@ -99,6 +100,9 @@ collect_window() {  # collect_window <start> <end> -> JSON object with all metri
     "clamp_max(sum(sum_over_time(DCGM_EXP_CLOCK_EVENTS_COUNT{$GPU,clock_event=\"power_cap\"}[$r])) / ($d / 15) / 12, 1) or sum(count_over_time(DCGM_FI_DEV_BOARD_POWER_WATTS{$GPU}[$r])) * 0"
     "max(max_over_time(DCGM_FI_DEV_GPU_TEMP_CELSIUS{$GPU}[$r]))"
     "sum(increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{$GPU}[$r]))"
+    # speculative decoding (no series without it): accepted / proposed draft tokens; tokens per step that had a draft
+    "sum(increase(vllm:spec_decode_num_accepted_tokens_total{$SEL}[$r])) / sum(increase(vllm:spec_decode_num_draft_tokens_total{$SEL}[$r]))"
+    "1 + sum(increase(vllm:spec_decode_num_accepted_tokens_total{$SEL}[$r])) / sum(increase(vllm:spec_decode_num_drafts_total{$SEL}[$r]))"
   )
   local i json="{}"
   for i in "${!names[@]}"; do
@@ -140,18 +144,18 @@ jq -n --arg test "$1" --arg prom "$PROM" --argjson w "$results" \
   echo "(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)"
   echo
   echo "GPU (DCGM, averages over the window) and time per token"
-  printf '%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s\n' \
-    window VUs "ms/tok" "ttft ms" "dram%" "sm%" "occ%" "tens%" "fp32%" "power W" "MHz" "cap%" "max C" "J/tok"
+  printf '%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s %5s %5s\n' \
+    window VUs "ms/tok" "ttft ms" "dram%" "sm%" "occ%" "tens%" "fp32%" "power W" "MHz" "cap%" "max C" "J/tok" "acc%" "t/dr"
   jq -r 'def pct: if . == null then null else . * 100 end; def ms: if . == null then null else . * 1000 end;
     .windows[] | .prom as $p | [ .name, (.vus // "-"), ($p.tpot_avg_s | ms), ($p.ttft_avg_s | ms),
       ($p.gpu_dram_avg | pct), ($p.gpu_sm_avg | pct), ($p.gpu_sm_occupancy_avg | pct), ($p.gpu_tensor_avg | pct), ($p.gpu_fp32_avg | pct),
       $p.gpu_power_avg_w, $p.gpu_clock_avg_mhz, ($p.gpu_power_cap_share | pct), $p.gpu_temp_max_c,
       (if $p.gpu_energy_j == null or ($p.gen_tokens_per_s // 0) == 0 then null
-       else $p.gpu_energy_j / ($p.gen_tokens_per_s * ([.seconds, 30] | max)) end) ]
+       else $p.gpu_energy_j / ($p.gen_tokens_per_s * ([.seconds, 30] | max)) end), ($p.spec_accept_rate | pct), $p.spec_tokens_per_draft ]
     | map(if . == null then "-" elif type == "number" then (. * 100 | round / 100 | tostring) else tostring end) | @tsv' \
     "$DIR/prom-summary.json" |
-    awk -F'\t' '{printf "%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s\n", $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14}'
-  echo "(ms/tok = mean decode time per output token; dram% ~80 = memory bandwidth full; cap% = time held down by the power limit)"
+    awk -F'\t' '{printf "%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s %5s %5s\n", $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16}'
+  echo "(ms/tok = mean decode time per output token; dram% ~80 = memory bandwidth full; cap% = time held down by the power limit; acc% / t/dr = draft tokens accepted / tokens per drafted step)"
 } | tee "$DIR/prom-summary.txt"
 
 # --- 15 s time series from 1 min before the run to 10 min after it (or now): KEDA scale-down --------------

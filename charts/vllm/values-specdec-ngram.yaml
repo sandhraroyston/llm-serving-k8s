@@ -1,0 +1,8 @@
+# Overlay (scripts/overlay.sh on specdec-ngram): n-gram speculative decoding, no extra model.
+# vLLM looks for the last 2-4 tokens earlier in the prompt + answer and proposes the 4 tokens that followed them there.
+# The model checks all proposals in one step and keeps the correct ones, so the answer stays the same.
+# Helps when answers repeat text from the prompt (summaries, code edits, RAG); little on short free-form chat answers.
+# vLLM switches async scheduling off for this method: compare with the noasync overlay, not only with the baseline.
+model:
+  extraArgs:
+    - '--speculative-config={"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_max": 4, "prompt_lookup_min": 2}'
