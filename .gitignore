@@ -5,6 +5,7 @@
 *.key
 kubeconfig*
 *token*
+add-gpu-row.py
 
 # Helm / build artefacts
 *.tgz
