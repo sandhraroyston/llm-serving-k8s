@@ -99,6 +99,31 @@ server-side numbers for exactly the same window (and every load stage) from Prom
 work: 24 fixed prompts, `max_tokens 64`, `temperature 0`, and `ignore_eos` so each answer is exactly 64 tokens.
 `make cost` turns throughput into $ per 1,000 requests and per million tokens.
 
+## Design decisions
+
+The reasoning behind the main choices, with the alternative that was considered (28 decision records, condensed).
+
+| Area | Decision | Why | Alternative considered |
+|---|---|---|---|
+| Infrastructure | One AWS g4dn.xlarge (T4), On-Demand, Ubuntu 24.04, GPU stack installed by script | 4-vCPU G quota = one GPU VM; every component visible and repeatable (`setup-node.sh`); stop between sessions | local cluster + remote GPU; Deep Learning AMI / GPU Operator; Spot (interruptions mid-test) |
+| Kubernetes | **k3s** on the VM (traefik off) | same Kubernetes APIs at no control-plane cost; the chart and apps carry over to EKS | EKS (~$73/month control plane), kubeadm |
+| Deployment | **Argo CD app-of-apps**: one Application per component, upstream charts + values from this repo, sync waves, ServerSideApply, versions pinned by a script that also renders every chart | the cluster is rebuilt from Git with one `kubectl apply`; a push is a deploy, a revert a rollback; rendering catches renamed settings before they reach the VM | Flux, plain Helm, floating chart versions |
+| Deployment | Debug a new chart with **plain Helm first**, then hand it to Argo CD | fast fix loop without commit → push → sync; the kept PVC was adopted on handover | Argo CD from the start |
+| Model server | **vLLM** v0.26 | OpenAI API, continuous batching, Prometheus metrics and OTLP traces built in; runs on Turing (Triton attention, AWQ Marlin) | TGI, Triton + TensorRT-LLM, Ollama |
+| Model | **Llama 3.1 8B Instruct AWQ-INT4**, `--dtype=half` | 5.4 GiB of weights leave 7.5 GiB for the KV cache on a 16 GB T4; the T4 has no bfloat16 | FP16 8B (fills the card), smaller models only |
+| Chart | `Recreate` strategy, model + compile cache on a PVC, `enableServiceLinks: false`, long startup probe, small CPU request | one GPU can't run old and new pod at once; warm starts 122 s; the Service named `vllm` would inject `VLLM_PORT` and crash vLLM | RollingUpdate, emptyDir cache |
+| Observability | **Prometheus** for metrics; **OTel Collector → Tempo** for traces; dashboard + alerts shipped in the chart | Grafana shows both; the Collector keeps the trace backend swappable; dashboards and rules reviewed in Git | vLLM straight to Tempo, Jaeger, dashboards built in the UI |
+| Observability | Tracing on by default (one `llm_request` span per request), detailed model traces off; OTel packages from the vLLM image | per-request queue/prefill/decode breakdown at no measurable cost; no custom image | tracing only on demand; pip install at start |
+| Alerts | Target down via `absent(up == 1)`; p95 threshold **5 s** on a histogram bucket edge; error rate on `status="5xx"` | scaling to zero removes the `up` series; inside a bucket the quantile is interpolated; vLLM reports status classes | `up == 0`, `status=~"5.."`, a 10 s placeholder |
+| Autoscaling | **KEDA on requests in flight** (running + waiting, 3 per pod), scale-down after 120 s | scaling on the queue alone oscillates (the second pod drains it); the queue only exists with a per-pod cap (`--max-num-seqs`) | CPU-based HPA, queue length, KV-cache use |
+| Autoscaling test | **GPU time-slicing** (one T4 advertised as 2) on a branch switched by `timeslice.sh`; per-pod KV cache pinned (`--kv-cache-memory`) | the only way to get two pods on one GPU; pinned KV makes cold and warm starts identical | a second GPU VM (over quota), MIG (not on T4) |
+| Routing | **llm-d Router standalone** (endpoint picker + Envoy, no Gateway, no CRDs) as an optional test | a Service balances per connection, so keep-alive clients never reach scaled pods; the picker routes per request on vLLM's own metrics | a full Gateway (Istio/kgateway + InferencePool), the full llm-d stack (built for GPU fleets) |
+| Load testing | **k6 as an in-cluster Job**; identical requests (24 prompts, 64 tokens via `ignore_eos`, temperature 0); a new connection per request except in the routing test | no port-forward bottleneck; equal work per request makes runs and costs comparable; per-connection balancing would otherwise hide the second pod | k6 from the laptop, vLLM's benchmark script, model sampling defaults |
+| Secrets | Hugging Face token and Grafana admin password created from hidden input, never in Git; Grafana uses `existingSecret` | public repo; a chart-generated password changed on every Argo CD render | Sealed Secrets / External Secrets (future work) |
+| Access | UIs on NodePorts reached through one SSH tunnel; only port 22 open | fast from far away (port-forward through the API server was slow); nothing exposed publicly | kubectl port-forward, public ports, an ingress with TLS + auth |
+| Operations | Boot cleanup as a systemd unit; spend guardrails (budget alerts, spend limit without forecast-based pausing); Elastic IP | removes `UnexpectedAdmissionError` leftovers after every boot; a forecast had stopped the VM mid-session | a cluster-wide pod-GC threshold (would delete finished k6 pods), manual cleanup |
+| Test scope | One session of tests; the time-sliced part kept short but with failure and routing tests | a second time-sliced pod adds no capacity on one GPU; failure and routing behaviour were new results | the full 4-stage autoscaling ramp, or no time-sliced tests |
+
 ## Why an 8B model fits on one T4
 
 | GPU memory (vLLM at 90 %) | Size |
@@ -151,7 +176,7 @@ Step-by-step guide: [`docs/setup.md`](docs/setup.md). In short:
 | `loadtest/` | k6 script (profiles, per-stage tags), prompts, Job, `run.sh` |
 | `scripts/` | node setup, secrets, chart pinning, tunnel, results collection, cost, observability checks, time-slicing switch, router test, boot cleanup |
 | `results/` | `results.md`, raw data per test (`raw/<id>/`), screenshots |
-| `docs/` | test plan, setup guide, architecture decisions |
+| `docs/` | test plan, setup guide |
 
 ## Stack and versions
 
@@ -215,4 +240,3 @@ Compute used for the whole project: ≈ 8 VM hours over 5 sessions (≈ $5.50 at
 - [`results/results.md`](results/results.md): all measured numbers, per test, with caveats
 - [`docs/test-plan.md`](docs/test-plan.md): tests T1–T7, commands, expected results
 - [`docs/setup.md`](docs/setup.md): reproduce the cluster from zero
-- [`docs/decisions.md`](docs/decisions.md): architecture decision records
