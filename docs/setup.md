@@ -75,7 +75,7 @@ Values are piped to kubectl and never written to disk or Git. Existing Secrets a
 
 ```bash
 kubectl apply -f argocd/root.yaml
-kubectl get applications -n argocd -w     # 8 apps → Synced / Healthy
+kubectl get applications -n argocd -w     # 9 apps → Synced / Healthy
 ```
 Sync waves: device plugin, kube-prometheus-stack, KEDA → OTel Collector, Tempo, grafana-extras → vLLM. The first vLLM
 start pulls the 8.9 GB image (~4 min) and downloads the model (~50 s) into the cache PVC; later starts take ~2 min.

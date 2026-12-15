@@ -192,6 +192,7 @@ Step-by-step guide: [`docs/setup.md`](docs/setup.md). In short:
 | KEDA | kedacore/keda | 2.21.1 |
 | OpenTelemetry Collector | open-telemetry/opentelemetry-collector | 0.184.3 (Collector 0.166.0) |
 | Tempo | grafana-community/tempo | 3.2.2 |
+| NVIDIA DCGM exporter | dcgm-exporter (nvidia.github.io) | 4.10.0 (DCGM 4.8.0) |
 | llm-d Router (T7) | oci://ghcr.io/llm-d/charts/llm-d-router-standalone | v1.1.0 |
 | k6 | grafana/k6 | 2.4.0 |
 | Helm | get-helm-3 | v3.22.2 |
