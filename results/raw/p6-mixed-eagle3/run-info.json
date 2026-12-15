@@ -1,0 +1,22 @@
+{
+  "test": "p6-mixed-eagle3",
+  "profile": "mixed",
+  "settings": "",
+  "k6_started": "2026-12-15T16:29:59Z",
+  "k6_finished": "2026-12-15T16:36:02Z",
+  "start_epoch": 1797352199,
+  "end_epoch": 1797352562,
+  "k6_exit_code": 0,
+  "vllm_chart": "vllm-0.5.3",
+  "vllm_image": "vllm/vllm-openai:v0.26.0",
+  "vllm_args": "[\"hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4\",\"--dtype=half\",\"--max-model-len=4096\",\"--gpu-memory-utilization=0.9\",\"--port=8000\",\"--otlp-traces-endpoint=http://otel-collector.observability:4317\",\"--speculative-config={\\\"method\\\": \\\"eagle3\\\", \\\"model\\\": \\\"RedHatAI/Llama-3.1-8B-Instruct-speculator.eagle3\\\", \\\"num_speculative_tokens\\\": 3}\"]",
+  "node_gpus_allocatable": "1",
+  "hpa": "",
+  "repo_commit": "f18d9dd",
+  "vllm_pods_before": [
+    "vllm-548984556c-22z6p\tRunning\tTrue\t2026-12-15T16:12:18Z\tkv_tokens=37472\tmax_concurrency=9.15x"
+  ],
+  "vllm_pods_after": [
+    "vllm-548984556c-22z6p\tRunning\tTrue\t2026-12-15T16:12:18Z\tkv_tokens=37472\tmax_concurrency=9.15x"
+  ]
+}

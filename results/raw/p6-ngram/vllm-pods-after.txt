@@ -1,0 +1,1 @@
+vllm-59bb6d44b8-p4ndb	Running	True	2026-12-15T15:57:24Z	kv_tokens=49968	max_concurrency=12.20x

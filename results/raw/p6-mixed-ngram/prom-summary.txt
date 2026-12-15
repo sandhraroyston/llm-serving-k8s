@@ -1,0 +1,13 @@
+test p6-mixed-ngram · server = Prometheus (vLLM), client = k6 · latencies in s
+window      VUs   sec   req/s   tok/s     p50     p95   k6p95  ttft95   itl50   5xx%  wait   kv%  rep
+run           -   364   1.753 114.239    8.47  14.405  13.165   2.458   0.052      0     0 14.254    1
+s1_vus10     10   180   1.648 107.218   6.458   9.646   9.436     2.5   0.047      0     0 11.115    1
+s2_vus20     20   180   1.867 122.448  11.312  14.743  14.523   2.396   0.065      0     0 14.254    1
+(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)
+
+GPU (DCGM, averages over the window) and time per token
+window      VUs   ms/tok  ttft ms  dram%    sm%   occ%  tens%  fp32% power W    MHz   cap%  max C   J/tok  acc%  t/dr
+run           -   119.72   777.24  23.97  83.78  21.17  24.66   5.55   63.39 1241.25     91     49    0.59 49.95     3
+s1_vus10     10    83.41   758.52  24.27   77.7  19.49  22.85   5.04   61.28   1205  84.03     49    0.63 49.66  2.99
+s2_vus20     20   151.12   784.21  23.68  89.86  22.84  26.47   6.06    65.5 1277.5    100     49    0.54 50.34  3.01
+(ms/tok = mean decode time per output token; dram% ~80 = memory bandwidth full; cap% = time held down by the power limit; acc% / t/dr = draft tokens accepted / tokens per drafted step)

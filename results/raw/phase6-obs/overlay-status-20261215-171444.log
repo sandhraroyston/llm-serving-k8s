@@ -1,0 +1,5 @@
+root: revision main, auto-sync on   (off = an overlay is on)
+vllm: values.yaml   Synced/Healthy
+NAME                   READY   STATUS    RESTARTS   AGE
+vllm-9c5bd6fbb-gzwj5   1/1     Running   0          108s
+args: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 --dtype=half --max-model-len=4096 --gpu-memory-utilization=0.9 --port=8000 --otlp-traces-endpoint=http://otel-collector.observability:4317

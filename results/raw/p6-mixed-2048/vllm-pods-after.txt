@@ -1,0 +1,1 @@
+vllm-6d659cb8b8-rpph2	Running	True	2026-12-15T16:36:42Z	kv_tokens=61200	max_concurrency=14.94x

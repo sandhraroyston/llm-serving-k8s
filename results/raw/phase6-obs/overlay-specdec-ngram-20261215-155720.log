@@ -1,0 +1,29 @@
+[15:57:21] root auto-sync OFF (until: ./scripts/overlay.sh off)
+[15:57:21] vllm valueFiles: values.yaml + values-noasync.yaml -> values.yaml values-specdec-ngram.yaml
+[15:57:22] +0s app=OutOfSync/Healthy pod=vllm-86795f7cbf-lqr56 restarts=0 spec=old
+[15:57:28] +6s app=Synced/Progressing pod=vllm-59bb6d44b8-p4ndb restarts=0 spec=new
+[15:59:59] +157s app=Synced/Healthy pod=vllm-59bb6d44b8-p4ndb restarts=0 spec=new
+[15:59:59] +157s Ready
+
+start: 150 s (pod created -> Ready), restarts 0
+INFO 12-15 15:57:48 [api_utils.py:273] non-default args: {'model_tag': 'hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', 'model': 'hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', 'dtype': 'half', 'max_model_len'
+WARNING 12-15 15:57:59 [vllm.py:1077] Async scheduling not supported with ngram-based speculative decoding and will be disabled.
+INFO 12-15 15:57:59 [vllm.py:1109] Asynchronous scheduling is disabled.
+WARNING 12-15 15:57:59 [vllm.py:1718] max_num_scheduled_tokens is set to 2048 based on the speculative decoding settings. This may lead to suboptimal performance. Consider increasing max_num_batched_tokens to accommodate
+WARNING 12-15 15:57:59 [vllm.py:584] Model Runner V2 does not yet support ngram/ngram_gpu speculative decoding; using the V1 model runner instead.
+INFO 12-15 15:58:16 [core.py:116] Initializing a V1 LLM engine (v0.26.0) with config: model='hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', speculative_config=SpeculativeConfig(method='ngram', model=None, num_spec_
+WARNING 12-15 15:58:16 [vllm.py:584] Model Runner V2 does not yet support ngram/ngram_gpu speculative decoding; using the V1 model runner instead.
+WARNING 12-15 15:58:17 [__init__.py:204] min_p and logit_bias parameters won't work with speculative decoding.
+INFO 12-15 15:58:39 [gpu_model_runner.py:5274] Loading drafter model...
+INFO 12-15 15:58:39 [gpu_model_runner.py:5347] Model loading took 5.39 GiB memory and 20.716484 seconds
+INFO 12-15 15:59:23 [gpu_worker.py:575] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9000 is equivalent to --gpu-memory-utilization=0.8621 without CUDA graph memo
+INFO 12-15 15:59:23 [kv_cache_utils.py:2177] GPU KV cache size: 49,968 tokens
+INFO 12-15 15:59:23 [kv_cache_utils.py:2178] Maximum concurrency for 4,096 tokens per request: 12.20x
+INFO 12-15 15:59:46 [vllm.py:1109] Asynchronous scheduling is disabled.
+WARNING 12-15 15:59:46 [vllm.py:1718] max_num_scheduled_tokens is set to 2048 based on the speculative decoding settings. This may lead to suboptimal performance. Consider increasing max_num_batched_tokens to accommodate
+
+root: revision main, auto-sync off   (off = an overlay is on)
+vllm: values.yaml + values-specdec-ngram.yaml   Synced/Healthy
+NAME                    READY   STATUS    RESTARTS   AGE
+vllm-59bb6d44b8-p4ndb   1/1     Running   0          2m36s
+args: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 --dtype=half --max-model-len=4096 --gpu-memory-utilization=0.9 --port=8000 --otlp-traces-endpoint=http://otel-collector.observability:4317 --speculative-config={"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_max": 4, "prompt_lookup_min": 2}

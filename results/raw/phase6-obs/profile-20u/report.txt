@@ -1,0 +1,28 @@
+trace.json.gz: 78206 events, 20712 on the GPU, 60 engine steps
+GPU span 2353 ms, busy 99.2%, waiting for the CPU 0.8%; 39.2 ms per step
+
+ share        ms    calls  group
+ 64.6%    1508.0    13440  matrix multiply (AWQ/Marlin, MLP + projections)
+ 21.9%     511.1     3900  attention (Triton)
+ 13.0%     304.2       60  other matrix multiply (output layer)
+  0.3%       6.3     1920  KV cache write
+  0.2%       4.0      772  other (norms, activations, rotary, ...)
+  0.1%       1.3      240  sampling
+  0.0%       0.6      380  memory copy
+
+ share        ms    calls  top 15 kernels by name
+ 63.1%    1474.5     7680  void marlin::Marlin<1125899906910725l, 1125899906843648l, 1125899906910725l, 1125899906910725l, 256, 2, 16, 4,
+ 21.6%     503.6     1920  kernel_unified_attention
+ 13.0%     304.2       60  turing_fp16_s1688gemm_fp16_256x64_ldg8_f2f_stages_32x1_tn
+  0.6%      13.3     1920  triton_poi_fused_marlin_gemm_mul_silu_slice_1
+  0.5%      10.9     1860  triton_red_fused_fused_add_rms_norm_marlin_gemm_2
+  0.4%       8.9     1920  triton_red_fused_fused_add_rms_norm_marlin_gemm_0
+  0.3%       7.0     1860  triton_poi_fused_3
+  0.3%       6.3     1920  reshape_and_cache_kernel_flash
+  0.1%       1.6       60  _gumbel_sample_kernel
+  0.0%       0.6       60  void at::native::reduce_kernel<512, 1, at::native::ReduceOp<float, at::native::ArgMaxOps<float>, unsigned int,
+  0.0%       0.4       96  _apply_write_kernel
+  0.0%       0.3       60  triton_red_fused__to_copy_embedding_marlin_gemm_rms_norm_0
+  0.0%       0.3       60  triton_red_fused_fused_add_rms_norm_2
+  0.0%       0.3       60  void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<a
+  0.0%       0.3      216  Memcpy HtoD (Pinned -> Device)

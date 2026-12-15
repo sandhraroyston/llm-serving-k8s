@@ -1,0 +1,119 @@
+{
+  "label": "specdec-eagle3",
+  "model": "hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4",
+  "time": "2026-12-15T16:15:43Z",
+  "groups": {
+    "chat": {
+      "answers": [
+        {
+          "prompt": "In two sentences, what does a Kubernetes Service do?",
+          "seconds": 1.195850133895874,
+          "tokens": 64,
+          "text": "A Kubernetes Service provides a stable network identity and load balancing for accessing a set of pods, allowing users to access a service without knowing the underlying pod's IP address or port. It acts as a network endpoint that exposes a service to the outside world, enabling access to the service from within the cluster or from outside the cluster"
+        },
+        {
+          "prompt": "Explain the difference between a process and a thread.",
+          "seconds": 1.1139867305755615,
+          "tokens": 64,
+          "text": "**Process vs Thread: Key Differences**\n\nA process and a thread are two fundamental concepts in operating system (OS) and computer science. While they share some similarities, they have distinct differences.\n\n### Process\n\nA **process** is an independent program that runs in its own memory space. Each process has its own:\n\n*"
+        },
+        {
+          "prompt": "What is a container image, and how is it different from a virtual machine image?",
+          "seconds": 1.0597705841064453,
+          "tokens": 64,
+          "text": "**Container Image vs Virtual Machine Image**\n\nA container image and a virtual machine (VM) image are two different types of images used in computing, each serving distinct purposes.\n\n### Virtual Machine Image\n\nA virtual machine (VM) image is a self-contained operating system environment that includes its own kernel, device drivers, and applications"
+        },
+        {
+          "prompt": "Give three reasons to use a message queue between two services.",
+          "seconds": 0.8229336738586426,
+          "tokens": 64,
+          "text": "Here are three reasons to use a message queue between two services:\n\n1. **Decoupling**: A message queue allows services to operate independently, without being tightly coupled. This makes it easier to develop, test, and deploy services without affecting each other.\n\n2. **Asynchronous Processing**: Message queues enable asynchronous processing,"
+        },
+        {
+          "prompt": "What does a load balancer do, and where does it sit in a typical web architecture?",
+          "seconds": 0.9263014793395996,
+          "tokens": 64,
+          "text": "A load balancer is a network device that distributes incoming network traffic across multiple servers to improve responsiveness, reliability, and scalability of applications. Its primary function is to:\n\n1. **Receive incoming traffic**: Load balancers sit at the edge of a network, typically in front of a group of servers.\n2. **D"
+        },
+        {
+          "prompt": "Explain what an index is in a relational database and when it helps.",
+          "seconds": 1.0963408946990967,
+          "tokens": 64,
+          "text": "**Index in Relational Database**\n\nAn index in a relational database is a data structure that improves the speed of data retrieval by providing a quick way to locate specific data. It's a precomputed list of values that points to the physical location of data on disk or in memory.\n\n**How Indexing Works**\n\nWhen a"
+        },
+        {
+          "prompt": "What is the purpose of a readiness probe in Kubernetes?",
+          "seconds": 0.9928827285766602,
+          "tokens": 64,
+          "text": "In Kubernetes, a readiness probe is used to determine if a container is ready to receive traffic. It's a health check mechanism that helps the Kubernetes load balancer or service to know whether a pod is ready to handle requests or not.\n\nWhen a readiness probe is configured, the container will be marked as not ready until the"
+        },
+        {
+          "prompt": "Describe how TLS protects data sent between a browser and a web server.",
+          "seconds": 0.7908008098602295,
+          "tokens": 64,
+          "text": "TLS (Transport Layer Security) protects data sent between a browser and a web server through the following mechanisms:\n\n1. **Encryption**: TLS encrypts the data using symmetric encryption algorithms like AES (Advanced Encryption Standard). This ensures that even if an attacker intercepts the data, they won't be able to read it.\n\n2"
+        },
+        {
+          "prompt": "What is the CAP theorem? Explain it in simple terms.",
+          "seconds": 0.9930295944213867,
+          "tokens": 64,
+          "text": "The CAP theorem, also known as the Brewer's CAP theorem, states that in a distributed system, you can have at most two of the following three properties simultaneously:\n\n1. **C**onsistency: All nodes in the system see the same data at the same time.\n2. **A**vailability: Every request"
+        },
+        {
+          "prompt": "Why do GPUs speed up neural network inference compared with CPUs?",
+          "seconds": 0.9276213645935059,
+          "tokens": 64,
+          "text": "GPUs (Graphics Processing Units) speed up neural network inference compared to CPUs for several reasons:\n\n1. **Massive Parallelism**: GPUs have thousands of cores, allowing them to perform many calculations simultaneously. This parallelism is ideal for neural networks, which consist of multiple layers of interconnected nodes (neurons) that can"
+        },
+        {
+          "prompt": "Explain what a REST API is and give one example request.",
+          "seconds": 1.0598127841949463,
+          "tokens": 64,
+          "text": "**What is a REST API?**\n\nA REST (Representational State of Resource) API is an architectural style for designing networked applications. It's based on resources, identified by URIs, and manipulated using a fixed set of operations (HTTP methods). REST APIs are typically used for building web services that allow different systems"
+        },
+        {
+          "prompt": "What is the difference between horizontal and vertical scaling?",
+          "seconds": 1.1268057823181152,
+          "tokens": 64,
+          "text": "**Horizontal vs Vertical Scaling**\n\nHorizontal and vertical scaling are two approaches to increase the capacity of a system, such as a web application or a database.\n\n### Horizontal Scaling\n\n**Definition:** Horizontal scaling involves adding more nodes or servers to a system to increase its capacity.\n\n**Example:** A web application is hosted on a single"
+        }
+      ],
+      "tok_s": 63.43890110323378,
+      "ms_per_token": 14.957827907407525,
+      "accept_rate": 0.42857142857142855,
+      "tokens_per_draft": 2.2857142857142856
+    },
+    "copy": {
+      "answers": [
+        {
+          "prompt": "Repeat this text exactly, but replace 'email' with 'SMS':\n\nThe billing service reads orders from the queue, writes an invoice to the database, and sends a receipt by email. If the database is down, the order stays in the queue and is retried after thirty seconds. If the email provider is down, the invoice is kept and the receipt is sent later by a nightly job.",
+          "seconds": 0.7347924709320068,
+          "tokens": 64,
+          "text": "The billing service reads orders from the queue, writes an invoice to the database, and sends a receipt by SMS. If the database is down, the order stays in the queue and is retried after thirty seconds. If the SMS provider is down, the invoice is kept and the receipt is sent later by a nightly job"
+        },
+        {
+          "prompt": "Correct any spelling mistakes in this text and return the full text only:\n\nThe billing service reads orders from the queue, writes an invoice to the database, and sends a receipt by email. If the database is down, the order stays in the queue and is retried after thirty seconds. If the email provider is down, the invoice is kept and the receipt is sent later by a nightly job.",
+          "seconds": 0.7180118560791016,
+          "tokens": 64,
+          "text": "The billing service reads orders from the queue, writes an invoice to the database, and sends a receipt by email. If the database is down, the order stays in the queue and is retried after thirty seconds. If the email provider is down, the invoice is kept and the receipt is sent later by a nightly job"
+        },
+        {
+          "prompt": "Rename the variable total to amount and return only the full function:\n\ndef total_price(items, tax_rate):\n    total = 0\n    for item in items:\n        total += item.price * item.quantity\n    total = total + total * tax_rate\n    return round(total, 2)\n",
+          "seconds": 0.8766112327575684,
+          "tokens": 64,
+          "text": "```python\ndef total_price(items, tax_rate):\n    amount = 0\n    for item in items:\n        amount += item.price * item.quantity\n    amount = amount + amount * tax_rate\n    return round(amount, 2)\n```assistant\n\nNote: I've renamed the variable as"
+        },
+        {
+          "prompt": "Add a docstring to this function and return only the full function:\n\ndef total_price(items, tax_rate):\n    total = 0\n    for item in items:\n        total += item.price * item.quantity\n    total = total + total * tax_rate\n    return round(total, 2)\n",
+          "seconds": 0.8777270317077637,
+          "tokens": 64,
+          "text": "```python\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate the total price of items including tax.\n\n    Args:\n        items (list): List of items with price and quantity attributes.\n        tax_rate (float): Tax rate as a decimal.\n\n    Returns:\n        float: Total price including tax, rounded"
+        }
+      ],
+      "tok_s": 79.82183289273328,
+      "ms_per_token": 11.046170496026908,
+      "accept_rate": 0.7283950617283951,
+      "tokens_per_draft": 3.185185185185185
+    }
+  }
+}

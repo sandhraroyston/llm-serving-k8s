@@ -1,0 +1,24 @@
+[16:12:15] root auto-sync OFF (until: ./scripts/overlay.sh off)
+[16:12:15] vllm valueFiles: values.yaml + values-specdec-ngram.yaml -> values.yaml values-specdec-eagle3.yaml
+[16:12:17] +1s app=OutOfSync/Healthy pod=vllm-59bb6d44b8-p4ndb restarts=0 spec=old
+[16:12:22] +6s app=Synced/Progressing pod=vllm-548984556c-22z6p restarts=0 spec=new
+[16:15:39] +203s app=Synced/Healthy pod=vllm-548984556c-22z6p restarts=0 spec=new
+[16:15:39] +203s Ready
+
+start: 200 s (pod created -> Ready), restarts 0
+INFO 12-15 16:12:47 [api_utils.py:273] non-default args: {'model_tag': 'hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', 'model': 'hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', 'dtype': 'half', 'max_model_len'
+INFO 12-15 16:13:13 [speculative.py:1126] Overriding draft model max model len from 131072 to 4096
+INFO 12-15 16:13:14 [vllm.py:1109] Asynchronous scheduling is enabled.
+WARNING 12-15 16:13:14 [vllm.py:1718] max_num_scheduled_tokens is set to 2048 based on the speculative decoding settings. This may lead to suboptimal performance. Consider increasing max_num_batched_tokens to accommodate
+INFO 12-15 16:13:31 [core.py:116] Initializing a V1 LLM engine (v0.26.0) with config: model='hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', speculative_config=SpeculativeConfig(method='eagle3', model='RedHatAI/Llam
+INFO 12-15 16:14:10 [model_runner.py:305] Model loading took 7.19 GiB and 37.831532 seconds
+INFO 12-15 16:14:51 [kv_cache_utils.py:2177] GPU KV cache size: 37,472 tokens
+INFO 12-15 16:14:51 [kv_cache_utils.py:2178] Maximum concurrency for 4,096 tokens per request: 9.15x
+INFO 12-15 16:15:21 [vllm.py:1109] Asynchronous scheduling is enabled.
+WARNING 12-15 16:15:21 [vllm.py:1718] max_num_scheduled_tokens is set to 2048 based on the speculative decoding settings. This may lead to suboptimal performance. Consider increasing max_num_batched_tokens to accommodate
+
+root: revision main, auto-sync off   (off = an overlay is on)
+vllm: values.yaml + values-specdec-eagle3.yaml   Synced/Healthy
+NAME                    READY   STATUS    RESTARTS   AGE
+vllm-548984556c-22z6p   1/1     Running   0          3m22s
+args: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 --dtype=half --max-model-len=4096 --gpu-memory-utilization=0.9 --port=8000 --otlp-traces-endpoint=http://otel-collector.observability:4317 --speculative-config={"method": "eagle3", "model": "RedHatAI/Llama-3.1-8B-Instruct-speculator.eagle3", "num_speculative_tokens": 3}

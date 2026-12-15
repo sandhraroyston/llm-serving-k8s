@@ -1,0 +1,12 @@
+test=p6-mixed-512 profile=mixed model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus10        10    300    1.67   106.7   0.00     6.03    8.16    9.03
+s2_vus20        20    327    1.82   116.3   0.00    11.12   14.09   14.74
+mixed load by prompt length (ttft = queue + first token; ms/tok = time per output token; "-" = vLLM without --enable-per-request-metrics)
+stage         kind    reqs  prompt   p50 s   p95 s  ttft50 ms  ttft95 ms  ms/tok  ms/tok95
+s1_vus10      short    240      55    5.99    7.76        107       1796    81.9     119.6
+s1_vus10      long      60    1535    6.50    9.04       1842       3139    74.9     100.2
+s2_vus20      short    261      55   11.07   13.54        146       1879   159.2     200.3
+s2_vus20      long      66    1536   12.63   14.74       2007       3714   155.1     196.0
+total: requests=627 errors=0.00% ok=100.00% gen_tokens=40128 p50=8.19s p95=13.30s per-request tok/s (median)=7.8
+thresholds failed: none

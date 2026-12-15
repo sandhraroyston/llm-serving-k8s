@@ -1,0 +1,5 @@
+test=p6-nodcgm profile=steady model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus01         1     61    0.68    43.4   0.00     1.49    1.51    1.52
+total: requests=61 errors=0.00% ok=100.00% gen_tokens=3904 p50=1.49s p95=1.51s per-request tok/s (median)=42.9
+thresholds failed: none

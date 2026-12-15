@@ -1,0 +1,20 @@
+[16:45:39] root auto-sync OFF (until: ./scripts/overlay.sh off)
+[16:45:39] vllm valueFiles: values.yaml + values-sched-2048.yaml -> values.yaml values-sched-512.yaml
+[16:45:40] +1s app=OutOfSync/Healthy pod=vllm-6d659cb8b8-rpph2 restarts=0 spec=old
+[16:45:45] +6s app=Synced/Progressing pod=vllm-5f599468-929zk restarts=0 spec=new
+[16:47:43] +124s app=Synced/Healthy pod=vllm-5f599468-929zk restarts=0 spec=new
+[16:47:43] +124s Ready
+
+start: 121 s (pod created -> Ready), restarts 0
+INFO 12-15 16:46:20 [vllm.py:1109] Asynchronous scheduling is enabled.
+INFO 12-15 16:46:37 [core.py:116] Initializing a V1 LLM engine (v0.26.0) with config: model='hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4', speculative_config=None, tokenizer='hugging-quants/Meta-Llama-3.1-8B-Instr
+INFO 12-15 16:46:47 [model_runner.py:305] Model loading took 5.39 GiB and 9.007378 seconds
+INFO 12-15 16:47:14 [kv_cache_utils.py:2177] GPU KV cache size: 54,848 tokens
+INFO 12-15 16:47:14 [kv_cache_utils.py:2178] Maximum concurrency for 4,096 tokens per request: 13.39x
+INFO 12-15 16:47:34 [vllm.py:1109] Asynchronous scheduling is enabled.
+
+root: revision main, auto-sync off   (off = an overlay is on)
+vllm: values.yaml + values-sched-512.yaml   Synced/Healthy
+NAME                  READY   STATUS    RESTARTS   AGE
+vllm-5f599468-929zk   1/1     Running   0          2m3s
+args: hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 --dtype=half --max-model-len=4096 --gpu-memory-utilization=0.9 --port=8000 --otlp-traces-endpoint=http://otel-collector.observability:4317 --max-num-batched-tokens=512 --enable-per-request-metrics

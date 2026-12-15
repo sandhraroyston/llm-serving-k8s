@@ -1,0 +1,22 @@
+{
+  "test": "p6-mixed-512",
+  "profile": "mixed",
+  "settings": "",
+  "k6_started": "2026-12-15T16:47:46Z",
+  "k6_finished": "2026-12-15T16:53:51Z",
+  "start_epoch": 1797353266,
+  "end_epoch": 1797353631,
+  "k6_exit_code": 0,
+  "vllm_chart": "vllm-0.5.3",
+  "vllm_image": "vllm/vllm-openai:v0.26.0",
+  "vllm_args": "[\"hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4\",\"--dtype=half\",\"--max-model-len=4096\",\"--gpu-memory-utilization=0.9\",\"--port=8000\",\"--otlp-traces-endpoint=http://otel-collector.observability:4317\",\"--max-num-batched-tokens=512\",\"--enable-per-request-metrics\"]",
+  "node_gpus_allocatable": "1",
+  "hpa": "",
+  "repo_commit": "f18d9dd",
+  "vllm_pods_before": [
+    "vllm-5f599468-929zk\tRunning\tTrue\t2026-12-15T16:45:41Z\tkv_tokens=54848\tmax_concurrency=13.39x"
+  ],
+  "vllm_pods_after": [
+    "vllm-5f599468-929zk\tRunning\tTrue\t2026-12-15T16:45:41Z\tkv_tokens=54848\tmax_concurrency=13.39x"
+  ]
+}

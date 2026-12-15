@@ -1,0 +1,1 @@
+vllm-86795f7cbf-lqr56	Running	True	2026-12-15T15:44:55Z	kv_tokens=54656	max_concurrency=13.34x

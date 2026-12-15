@@ -1,0 +1,17 @@
+test p6-eagle3 · server = Prometheus (vLLM), client = k6 · latencies in s
+window      VUs   sec   req/s   tok/s     p50     p95   k6p95  ttft95   itl50   5xx%  wait   kv%  rep
+run           -   725   5.466 352.241   3.962   9.335    8.19   0.901   0.108      0     0 11.79    1
+s1_vus01      1   180   1.024  65.673    0.94   1.417    1.14   0.078   0.038      0     0 0.299    1
+s2_vus10     10   180   5.679 363.752   1.753    2.24   2.036   0.243   0.063      0     0 2.008    1
+s3_vus20     20   180   6.739 432.091   3.708   4.871   3.566   0.488   0.098      0     0  3.93    1
+s4_vus64     64   180   8.739  558.97     7.5    9.75   8.723   0.964    0.25      0     0 11.79    1
+(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)
+
+GPU (DCGM, averages over the window) and time per token
+window      VUs   ms/tok  ttft ms  dram%    sm%   occ%  tens%  fp32% power W    MHz   cap%  max C   J/tok  acc%  t/dr
+run           -     59.5   424.47  53.59   91.8   23.9  39.03   3.95   68.59 1027.81  95.52     49    0.19 47.32  2.42
+s1_vus01      1    14.47    60.76  68.72  83.03  24.59  19.12   5.64   68.47 1056.25  84.72     49    1.05 46.81   2.4
+s2_vus10     10    24.95   184.07  56.16  93.07  21.39  38.35   3.37   68.71 1048.75    100     49    0.19 47.64  2.43
+s3_vus20     20    42.17   303.04  49.57  93.88  23.64  45.84   3.22   67.66   1020    100     49    0.16 47.38  2.42
+s4_vus64     64   104.32   742.07  39.93  97.22  25.96  52.82   3.55   69.53 986.25    100     49    0.12 47.14  2.41
+(ms/tok = mean decode time per output token; dram% ~80 = memory bandwidth full; cap% = time held down by the power limit; acc% / t/dr = draft tokens accepted / tokens per drafted step)

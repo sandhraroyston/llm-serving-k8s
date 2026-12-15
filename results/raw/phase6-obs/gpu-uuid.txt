@@ -1,0 +1,1 @@
+GPU 0: Tesla T4 (UUID: GPU-ea1f1c76-f6cb-0612-8ea0-f46ff87c5429)
