@@ -57,3 +57,15 @@ P1 to P4 run `python3 scripts/spec-smoke.py <label>` first (`baseline`, `noasync
   without async scheduling.
 - The T4 is passed through to a VM: an old DCGM release note says memory-bandwidth use may read about 12 % too high.
 - The KV cache size differs per configuration (recorded in each run); it was never above 9 % used in v1.0.
+
+## What actually ran (Session 6, 2026-12-15)
+Results and explanations: `results/results.md`, section 9.
+
+| Change | Why |
+|---|---|
+| All runs compared with P1, not with T3 | P1 was 5–8 % below T3; the GPU exporter explains ~1 % (`p6-dcgm` vs `p6-nodcgm`), the rest is unexplained |
+| P3 with `STAGE_SECONDS=60` | smoke test: n-gram slower than the baseline on chats |
+| P4 also at 64 users | to show where EAGLE3 stops paying off |
+| P7 skipped, `p6-mixed-eagle3` added (`specdec-eagle3`, `PROFILE=mixed`) | 2,048 tokens per step already fit a whole long prompt; EAGLE3 under mixed load was the more useful run |
+| P9 also with 64 users (`gpu-profile.py run 64`) | to explain why tensor core use stays flat from 20 to 64 users |
+| `p6-knee` added (baseline, `RAMP_VUS=48,56,64 STAGE_SECONDS=120`) | to check whether fewer than 64 users reach the same throughput |
