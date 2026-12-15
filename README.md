@@ -23,7 +23,7 @@ tokens/s) for **≈ $0.016 per 1,000 requests** (≈ $0.24 per million tokens). 
 
 - **Continuous batching is the capacity:** 40 concurrent requests give 17× the single-request throughput for 2.3× the
   latency. From 40 to 64 throughput grows only 7 % while p95 grows 52 %: the GPU is saturated.
-- **The limit is compute, not memory:** nothing ever queued and the KV cache stayed below 6 %; at full load the T4 runs
+- **At high load the limit is compute, not memory size:** nothing ever queued and the KV cache stayed below 6 %; at full load the T4 runs
   at its **70 W power limit** with the clock at ~80 % of maximum. A single request spends 98 % of its time in decode.
 - **Load tests that start every user at once overstate capacity:** users that start together stay in step (prompts
   processed as one batch, then pure generation) and reach 15 req/s; users that arrive gradually, like real traffic,
@@ -36,6 +36,36 @@ tokens/s) for **≈ $0.016 per 1,000 requests** (≈ $0.24 per million tokens). 
   **248 of 910**, about half the traffic once Ready, with no errors.
 - **Losing a pod under load** cost the 6 requests in flight on it (0.5 %); the replacement was Ready in ~3 min; the p95
   latency alert fired and the target-down alert correctly did not.
+
+## Making it faster (v1.1)
+
+Which settings speed this server up, and why? Every change was measured against the same baseline, with GPU hardware
+counters (DCGM) and a profiler trace to explain the result.
+
+**EAGLE3 speculative decoding** (a small draft model guesses tokens, the main model checks them in one step):
+
+| Concurrent requests | 1 | 10 | 20 | 64 |
+|---|---|---|---|---|
+| Time per token, baseline → EAGLE3 | 23.5 → **14.5 ms** | 31.4 → **25.0 ms** | 39.8 → 42.2 ms | 77.9 → 104.3 ms |
+| Speed per token | **1.62×** | **1.26×** | 0.94× | 0.75× |
+| Cost of one step compared with the baseline | 1.5× | 1.9× | 2.6× | 3.2× |
+
+- **Speculation is a low-traffic optimisation.** A step always yields ~2.4 tokens, so it pays only while the step costs
+  less than 2.4×. One user leaves the GPU waiting for memory, so checking guesses is cheap; with many users the
+  compute units are already busy.
+- **The bottleneck moves.** Memory bandwidth use falls from 73 % (1 user) to 41 % (64), tensor core use rises from 23 %
+  to 36 %, and the 70 W power limit holds the clock down at every level.
+- **Smaller prefill chunks trade total time for smoothness.** When 1 in 5 prompts has ~1,500 tokens, 512 instead of 2,048
+  tokens per step cuts the worst pause between tokens from ~2.4 to ~1 s. Throughput stays about the same.
+- **The GPU is busy 98–99 % of the time,** so there is nothing to gain from a faster CPU side.
+- **Found in the trace:** the 4-bit kernel (Marlin) works in groups of 64 tokens. At 64 users, newly arriving prompts
+  overflow the group and 43 of 60 steps read the weights a second time. 48 users reach the same throughput as 64
+  with 18 % lower p95.
+- **What didn't help:** n-gram speculation (up to 7 % slower than its own baseline on chats, 1.8× only when answers copy
+  the prompt).
+
+These runs use their own baseline, 5–8 % below the table above. All tests, wrong predictions and limits:
+[`results/results.md`, section 9](results/results.md#9-making-it-faster-phase-6-session-6-2026-12-15).
 
 ## Architecture
 
@@ -52,6 +82,7 @@ flowchart LR
     svc --> pods["vLLM pod(s)<br/>Llama 3.1 8B AWQ"]
     pods --> gpu["NVIDIA T4"]
     pods -- "/metrics" --> prom["Prometheus"]
+    gpu -- hardware counters --> dcgm["DCGM exporter"] --> prom
     pods -- OTLP traces --> otel["OTel Collector"] --> tempo["Tempo"]
     prom --> keda["KEDA → HPA"] -- scales --> pods
     prom --> graf["Grafana<br/>dashboard · alerts · traces"]
@@ -66,6 +97,7 @@ flowchart LR
 | **Argo CD** | GitOps: `argocd/root.yaml` → one Application per component, sync waves, ServerSideApply |
 | **vLLM** (`charts/vllm`) | OpenAI-compatible server, continuous batching, Prometheus `/metrics`, OTLP traces |
 | **kube-prometheus-stack** | Prometheus, Alertmanager, Grafana (dashboard + datasources loaded by sidecars) |
+| **DCGM exporter** | GPU hardware counters: memory bandwidth, compute and tensor core use, power, clock |
 | **KEDA** | Scales vLLM on requests in flight (running + waiting) from Prometheus |
 | **OTel Collector → Tempo** | Request traces (`llm_request` span with queue/prefill/decode timings) |
 | **k6** | Load generator as an in-cluster Job; results pulled from k6 and Prometheus into `results/raw/` |
@@ -83,8 +115,10 @@ writes them and renders every chart to catch renamed settings). A `git push` is 
 - Model + `torch.compile` cache on a PVC: warm restarts in **122 s** instead of ~230 s cold.
 - `enableServiceLinks: false`: a Service named `vllm` otherwise injects `VLLM_PORT=tcp://…`, which vLLM reads as its
   own setting and crashes.
-- ServiceMonitor, 5 PrometheusRule alerts, the Grafana dashboard (22 panels) and the KEDA ScaledObject all ship in the
+- ServiceMonitor, 5 PrometheusRule alerts, the Grafana dashboard and the KEDA ScaledObject all ship in the
   chart and are toggled in `values.yaml`; `values-timeslice.yaml` is the overlay for the two-pods-on-one-GPU tests.
+- The other `values-<name>.yaml` overlays (speculative decoding, scheduler, profiler) are switched on the running
+  cluster with `scripts/overlay.sh on <name>`.
 
 **Observability.** Prometheus scrapes vLLM every 15 s; alerts cover target down (`absent(up == 1)`, so scaling to zero
 still fires), p95 latency (> 5 s, a histogram bucket edge), 5xx rate, queue saturation and restarts. vLLM emits one
@@ -101,7 +135,7 @@ work: 24 fixed prompts, `max_tokens 64`, `temperature 0`, and `ignore_eos` so ea
 
 ## Design decisions
 
-The reasoning behind the main choices, with the alternative that was considered (28 decision records, condensed).
+The reasoning behind the main choices, with the alternative that was considered (33 decision records, condensed).
 
 | Area | Decision | Why | Alternative considered |
 |---|---|---|---|
@@ -119,6 +153,9 @@ The reasoning behind the main choices, with the alternative that was considered 
 | Autoscaling test | **GPU time-slicing** (one T4 advertised as 2) on a branch switched by `timeslice.sh`; per-pod KV cache pinned (`--kv-cache-memory`) | the only way to get two pods on one GPU; pinned KV makes cold and warm starts identical | a second GPU VM (over quota), MIG (not on T4) |
 | Routing | **llm-d Router standalone** (endpoint picker + Envoy, no Gateway, no CRDs) as an optional test | a Service balances per connection, so keep-alive clients never reach scaled pods; the picker routes per request on vLLM's own metrics | a full Gateway (Istio/kgateway + InferencePool), the full llm-d stack (built for GPU fleets) |
 | Load testing | **k6 as an in-cluster Job**; identical requests (24 prompts, 64 tokens via `ignore_eos`, temperature 0); a new connection per request except in the routing test | no port-forward bottleneck; equal work per request makes runs and costs comparable; per-connection balancing would otherwise hide the second pod | k6 from the laptop, vLLM's benchmark script, model sampling defaults |
+| GPU metrics | **DCGM exporter** with 17 hand-picked fields, shown in the vLLM dashboard | latency and its hardware cause on one time axis; these profiling fields can be read together on a T4 | nvidia-smi (no memory bandwidth), GPU Operator |
+| Performance tests | **Values overlays** switched on the live Argo CD application; a short smoke test before each speculative decoding load test | one baseline, no branch per configuration; a broken setup costs minutes, not a full run | a branch per configuration, `helm upgrade` by hand |
+| Profiling | vLLM's built-in **PyTorch profiler**, summarised by a script | shows time per kernel and CPU gaps without a custom image | Nsight Systems |
 | Secrets | Hugging Face token and Grafana admin password created from hidden input, never in Git; Grafana uses `existingSecret` | public repo; a chart-generated password changed on every Argo CD render | Sealed Secrets / External Secrets (future work) |
 | Access | UIs on NodePorts reached through one SSH tunnel; only port 22 open | fast from far away (port-forward through the API server was slow); nothing exposed publicly | kubectl port-forward, public ports, an ingress with TLS + auth |
 | Operations | Boot cleanup as a systemd unit; spend guardrails (budget alerts, spend limit without forecast-based pausing); Elastic IP | removes `UnexpectedAdmissionError` leftovers after every boot; a forecast had stopped the VM mid-session | a cluster-wide pod-GC threshold (would delete finished k6 pods), manual cleanup |
@@ -132,8 +169,8 @@ The reasoning behind the main choices, with the alternative that was considered 
 | Peak activation + CUDA graphs | ~0.8 GiB |
 | **KV cache** (128 KiB per token: 2 × 32 layers × 8 KV heads × 128 × 2 bytes) | **7.47 GiB = 61,200 tokens** |
 
-That is ~15 requests at the full 4,096-token context, or hundreds of short chat requests: memory is never the limit for
-this workload. The T4 has no bfloat16 (`--dtype=half`) and no FlashAttention 2; vLLM picks the Triton attention backend
+That is ~15 requests at the full 4,096-token context, or hundreds of short chat requests: memory size is
+never the limit for this workload. The T4 has no bfloat16 (`--dtype=half`) and no FlashAttention 2; vLLM picks the Triton attention backend
 and runs the AWQ weights on the Marlin kernel by itself.
 
 ## Start times
@@ -153,6 +190,7 @@ and runs the AWQ weights on the Marlin kernel by itself.
 | ![Grafana dashboard](results/screenshots/grafana-dashboard.png) Grafana "vLLM Inference" dashboard | ![Scaling timeline](results/screenshots/scaling-timeline.png) KEDA 1 → 2 → 1 replicas under load |
 | ![Two vLLM processes on one T4](results/screenshots/nvidia-smi-timeslice.png) Two vLLM pods time-sliced on one T4 (100 %, 68 W) | ![Request trace](results/screenshots/tempo-trace-fast.png) One request in Tempo: queue, prefill, decode |
 | ![Alert firing](results/screenshots/alert-firing.png) VLLMTargetDown firing during the alert test | ![Argo CD](results/screenshots/argocd-apps.png) Argo CD applications |
+| ![GPU counters](results/screenshots/grafana-gpu-row.png) GPU counters at 1, 10 and 20 users: memory bandwidth falls as users are added (cost spikes = almost no tokens at that moment) | |
 
 ## Reproduce
 
@@ -164,19 +202,19 @@ Step-by-step guide: [`docs/setup.md`](docs/setup.md). In short:
 3. `./scripts/create-secrets.sh` (Hugging Face token for the gated model, Grafana admin password; never in Git).
 4. Laptop: `make tunnel` → Argo CD https://localhost:8080, Grafana http://localhost:3000, Prometheus http://localhost:9090.
 5. Tests: `docs/test-plan.md` (`make test NAME=t3-ramp PROFILE=ramp`, `./scripts/timeslice.sh on|off`,
-   `./scripts/t7-router.sh on|off`).
+   `./scripts/t7-router.sh on|off`) and `docs/test-plan-phase6.md` (`./scripts/overlay.sh on specdec-eagle3`).
 
 ## Repo layout
 
 | Path | Contents |
 |---|---|
-| `charts/vllm/` | Helm chart: deployment, service, PVC, ServiceMonitor, alerts, KEDA ScaledObject, dashboard; `values-timeslice.yaml` |
-| `platform/` | Values for the platform charts (device plugin incl. time-slicing, kube-prometheus-stack, KEDA, OTel Collector, Tempo, llm-d Router for T7) |
+| `charts/vllm/` | Helm chart: deployment, service, PVC, ServiceMonitor, alerts, KEDA ScaledObject, dashboard; `values-*.yaml` overlays |
+| `platform/` | Values for the platform charts (device plugin incl. time-slicing, kube-prometheus-stack, KEDA, OTel Collector, Tempo, DCGM exporter, llm-d Router for T7) |
 | `argocd/` | `root.yaml` (app-of-apps) + one Application per component |
 | `loadtest/` | k6 script (profiles, per-stage tags), prompts, Job, `run.sh` |
-| `scripts/` | node setup, secrets, chart pinning, tunnel, results collection, cost, observability checks, time-slicing switch, router test, boot cleanup |
+| `scripts/` | node setup, secrets, chart pinning, tunnel, results collection, cost, observability checks, time-slicing and overlay switches, router test, speculation smoke test, GPU profiling, boot cleanup |
 | `results/` | `results.md`, raw data per test (`raw/<id>/`), screenshots |
-| `docs/` | test plan, setup guide |
+| `docs/` | test plans, setup guide |
 
 ## Stack and versions
 
@@ -198,7 +236,7 @@ Step-by-step guide: [`docs/setup.md`](docs/setup.md). In short:
 | Helm | get-helm-3 | v3.22.2 |
 
 Infrastructure: AWS g4dn.xlarge (1× T4 16 GB, 4 vCPU, 16 GB RAM), Ubuntu 24.04.5 (kernel 7.0 AWS), ap-southeast-2.
-Compute used for the whole project: ≈ 8 VM hours over 5 sessions (≈ $5.50 at $0.684/h), the VM stopped between sessions.
+Compute used for the whole project: ≈ 11 VM hours over 6 sessions (≈ $7.50 at $0.684/h), the VM stopped between sessions.
 
 ## Gotchas worth knowing
 
@@ -221,6 +259,9 @@ Compute used for the whole project: ≈ 8 VM hours over 5 sessions (≈ $5.50 at
 - **Argo CD + charts that generate random secrets** (Grafana admin password) create a new value on every render;
   supply your own Secret (`existingSecret`).
 - **App-of-apps with selfHeal:** to pause one child app, turn off auto-sync on the root app too.
+- **Speculative decoding can slow a busy server down:** test it at your real concurrency, not with one request.
+- **n-gram speculation switches off async scheduling in vLLM v0.26:** compare it with a baseline that has it off too.
+- **A p95 can hide long freezes:** rare multi-second pauses between tokens only showed at p99.
 - **Helm parses `{{ }}` inside YAML comments** in templates.
 - **Read upstream chart resource defaults** before installing on a small node (the llm-d Router chart requests
   12 CPUs and 16 GiB by default).
@@ -231,8 +272,7 @@ Compute used for the whole project: ≈ 8 VM hours over 5 sessions (≈ $5.50 at
   is the pod layer; node autoscaling (Cluster Autoscaler / Karpenter, one replica per GPU), warm replicas and
   request-level routing complete it.
 - **Graceful shutdown** (preStop delay + termination grace period) for zero-error scale-down and rollouts.
-- **Making it faster (planned v1.1):** GPU counters with DCGM, speculative decoding (n-gram, EAGLE3), prefill/decode
-  scheduling under mixed load, a profiler trace of the decode step.
+- **Performance:** a newer GPU (FP8, FlashAttention 2), SGLang as a second engine, EAGLE3 switched on only at low load.
 - Secrets via Sealed Secrets / External Secrets; CI (helm lint + render) on pull requests; multi-GPU topics (tensor
   parallelism, llm-d prefill/decode disaggregation) need more than one T4.
 
@@ -240,4 +280,5 @@ Compute used for the whole project: ≈ 8 VM hours over 5 sessions (≈ $5.50 at
 
 - [`results/results.md`](results/results.md): all measured numbers, per test, with caveats
 - [`docs/test-plan.md`](docs/test-plan.md): tests T1–T7, commands, expected results
+- [`docs/test-plan-phase6.md`](docs/test-plan-phase6.md): tests P1–P9 (v1.1)
 - [`docs/setup.md`](docs/setup.md): reproduce the cluster from zero
