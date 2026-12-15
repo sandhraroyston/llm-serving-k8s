@@ -21,11 +21,11 @@ help: ## list the targets
 > @grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-9s %s\n", $$1, $$2}'
 > @echo "  e.g. make test NAME=dry-smoke PROFILE=smoke   ·   make test NAME=t4-ramp PROFILE=ramp ARGS='STAGE_SECONDS=300'"
 
-lint: ## laptop: helm lint + render (incl. values-timeslice.yaml if present), bash/shellcheck, python, JSON
+lint: ## laptop: helm lint + render (values.yaml and every values-*.yaml overlay), bash/shellcheck, python, JSON
 > helm lint $(CHART)
 > helm template vllm $(CHART) -n $(NS) > /dev/null && echo "render OK (values.yaml)"
-> if [[ -f $(CHART)/values-timeslice.yaml ]]; then \
->   helm template vllm $(CHART) -n $(NS) -f $(CHART)/values-timeslice.yaml > /dev/null && echo "render OK (values-timeslice.yaml)"; fi
+> for f in $(CHART)/values-*.yaml; do \
+>   helm template vllm $(CHART) -n $(NS) -f "$$f" > /dev/null && echo "render OK ($$(basename $$f))" || exit 1; done
 > for f in scripts/*.sh loadtest/*.sh; do bash -n "$$f"; done && echo "bash -n OK"
 > if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/*.sh loadtest/*.sh && echo "shellcheck OK (warnings+)"; else echo "shellcheck not installed: skipped"; fi
 > python3 -m py_compile scripts/*.py && echo "python OK"

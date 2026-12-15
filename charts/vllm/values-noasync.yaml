@@ -1,0 +1,6 @@
+# Overlay (scripts/overlay.sh on noasync): the baseline config with async scheduling switched off.
+# vLLM turns async scheduling off by itself for n-gram speculative decoding, but the normal baseline runs with it on.
+# Comparing n-gram with THIS run isolates the effect of speculation from the effect of losing async scheduling.
+model:
+  extraArgs:
+    - --no-async-scheduling
