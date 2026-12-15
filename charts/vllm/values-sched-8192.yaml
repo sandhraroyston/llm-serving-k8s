@@ -1,0 +1,7 @@
+# Overlay (scripts/overlay.sh on sched-8192): large prefill chunks, up to 8192 tokens per engine step.
+# Several long prompts can be read in one step: good for their first token, but every running answer waits for that step.
+# Uses more GPU memory during a step, so vLLM leaves less for the KV cache.
+model:
+  extraArgs:
+    - --max-num-batched-tokens=8192
+    - --enable-per-request-metrics     # timings in every response: k6 can split time to first token by prompt length

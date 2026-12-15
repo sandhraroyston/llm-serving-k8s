@@ -3,7 +3,7 @@
 // runs are comparable.
 //
 // Env (set by run.sh through the ConfigMap k6-env; all optional except PROFILE):
-//   PROFILE        smoke | warmup | baseline | ramp | steady      (see PROFILES below)
+//   PROFILE        smoke | warmup | baseline | ramp | steady | mixed      (see PROFILES below)
 //   TEST_NAME      label stored in the summary (results/raw/<TEST_NAME>/)
 //   BASE_URL       default http://vllm.llm:8000
 //   MODEL          default: first model from /v1/models
@@ -14,6 +14,10 @@
 //   RAMP_VUS       ramp profile: comma-separated VU levels, one stage each (default 1,5,10,20,40,64 = T3;
 //                  T4 on the timeslice setup: RAMP_VUS=1,5,10,20)
 //   STAGE_SECONDS  ramp profile: seconds per stage (default 180; use 300 for the KEDA test so scale-up can finish)
+//   mixed profile: short chats plus long documents. Every LONG_EVERY-th request (default 5 = 20%) sends a generated
+//                  runbook of LONG_ENTRIES entries (default 22, ~1,500 tokens) and asks for one entry word for word.
+//                  The runbook is different in every request, so vLLM's prefix cache can't skip the prefill.
+//                  Levels: RAMP_VUS (default 10,20 here), STAGE_SECONDS each. Results are split into short and long.
 //   VUS, DURATION_S  steady profile: VUs (default 10) and seconds (default 120)
 //   MAX_VUS        upper limit for any VU level (default 64: what one k6 Job with a 1-CPU limit was tested with)
 //   SLEEP_S        think time between requests per VU (default 0 = closed loop, back to back)
@@ -40,6 +44,9 @@ const STAGE_S = Number(env('STAGE_SECONDS', 180));
 const CONN_REUSE = env('CONN_REUSE', 'false') === 'true';
 const RAMP_S = 10; // seconds to move between VU levels at the start of each stage
 const MAX_VUS = Number(env('MAX_VUS', 64));
+const LONG_EVERY = Number(env('LONG_EVERY', 5));
+const LONG_ENTRIES = Number(env('LONG_ENTRIES', 22));
+const KINDS = PROFILE === 'mixed' ? ['short', 'long'] : [];
 
 // RAMP_VUS="1,5,10" -> [1, 5, 10]; every level a whole number from 1 to MAX_VUS.
 export function parseVus(text) {
@@ -63,6 +70,7 @@ const PROFILES = {
   baseline: [[1, 300]],                                        // T2 best-case latency
   ramp:     parseVus(env('RAMP_VUS', '1,5,10,20,40,64')).map((v) => [v, STAGE_S]),   // T3 / T4
   steady:   [[parseVus(env('VUS', 10))[0], Number(env('DURATION_S', 120))]],      // S12 dry burst, T5
+  mixed:    parseVus(env('RAMP_VUS', '10,20')).map((v) => [v, STAGE_S]),          // S17 prefill vs decode
 };
 if (!PROFILES[PROFILE]) throw new Error(`unknown PROFILE ${PROFILE} (use ${Object.keys(PROFILES).join(' | ')})`);
 
@@ -74,8 +82,12 @@ const TOTAL_S = STAGES.reduce((a, s) => a + s.seconds, 0);
 // Custom metrics (tagged per stage like the built-in http_req_* metrics).
 const genTokens = new Counter('gen_tokens');            // completion tokens returned
 const promptTokens = new Counter('prompt_tokens');      // prompt tokens (incl. chat template)
+const promptLen = new Trend('prompt_len');              // the same per request
 const reqTokS = new Trend('req_tokens_per_s');          // completion tokens / request duration, per request
 const okRate = new Rate('ok');                          // 200 + a completion with the expected length
+// From vLLM's response (only with --enable-per-request-metrics, see values-sched-*.yaml)
+const ttftMs = new Trend('ttft_ms');                    // queue time + time to first token
+const itlMs = new Trend('itl_ms');                      // mean time per output token of one request
 
 // Submetrics only appear in the summary if a threshold names them, so each stage (and the chat requests as a
 // whole, without setup's GET /v1/models) gets always-true thresholds; the real pass/fail thresholds are the
@@ -90,6 +102,11 @@ for (const s of STAGES) {
   thresholds[`http_req_duration{stage:${s.name}}`] = ['max>=0'];
   thresholds[`gen_tokens{stage:${s.name}}`] = ['count>=0'];
   thresholds[`http_req_failed{stage:${s.name}}`] = ['rate>=0'];
+  for (const k of KINDS) {
+    for (const m of ['http_req_duration', 'ttft_ms', 'itl_ms', 'prompt_len']) {
+      thresholds[`${m}{stage:${s.name},kind:${k}}`] = ['max>=0'];
+    }
+  }
 }
 
 export const options = {
@@ -130,12 +147,51 @@ export function setup() {
   return { model, t0Ms: Date.now() };   // t0 ≈ scenario start (setup finishes right before it)
 }
 
+// Small seeded random generator (mulberry32): the same seed gives the same document.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// A made-up operations runbook; names and numbers change with the seed, from the first line on.
+export function longPrompt(seed) {
+  const r = rng(seed);
+  const pick = (list) => list[Math.floor(r() * list.length)];
+  const num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+  const names = [];
+  const entries = [];
+  for (let i = 1; i <= LONG_ENTRIES; i++) {
+    const name = `${pick(['billing', 'search', 'orders', 'login', 'media', 'reports', 'stock', 'mail'])}-${num(100, 999)}`;
+    names.push(name);
+    entries.push(`Entry ${i}: service ${name} runs ${num(2, 9)} replicas on port ${num(3000, 9999)}. ` +
+      `The owning team is ${pick(['payments', 'platform', 'growth', 'data', 'support'])}. ` +
+      `The alert fires when p95 latency stays above ${num(200, 900)} ms for ${num(2, 15)} minutes. ` +
+      `If it fires, first ${pick(['restart the queue worker', 'check the database connections', 'look at the last deployment', 'clear the local cache'])}, ` +
+      `then ${pick(['compare the error rate with yesterday', 'scale up by one replica', 'read the last hundred log lines'])}, ` +
+      `and page the owner if errors continue.`);
+  }
+  const n = num(1, LONG_ENTRIES);
+  return `Runbook revision ${num(100000, 999999)}\n\n${entries.join('\n')}\n\n` +
+    `Repeat entry ${n} (service ${names[n - 1]}) word for word.`;
+}
+
 export default function (data) {
   const elapsedS = (Date.now() - exec.scenario.startTime) / 1000;
   const stage = stageAt(elapsedS);
-  const tags = { name: 'chat', stage };
+  const vu = exec.vu.idInTest;
+  const iter = exec.vu.iterationInScenario;
+  const kind = PROFILE === 'mixed' && (vu + iter) % LONG_EVERY === 0 ? 'long' : 'short';
+  const tags = { name: 'chat', stage, kind };
   // Round-robin over the prompt set, offset per VU, so concurrent VUs send different prompts.
-  const prompt = PROMPTS[(exec.vu.idInTest * 7 + exec.vu.iterationInScenario) % PROMPTS.length];
+  const prompt = kind === 'long'
+    ? longPrompt((data.t0Ms % 1e9) + vu * 100003 + iter * 17)
+    : PROMPTS[(vu * 7 + iter) % PROMPTS.length];
   const body = {
     model: data.model,
     messages: [
@@ -168,6 +224,12 @@ export default function (data) {
   if (usage) {
     genTokens.add(usage.completion_tokens, tags);
     promptTokens.add(usage.prompt_tokens, tags);
+    promptLen.add(usage.prompt_tokens, tags);
+    const m = res.json('metrics');
+    if (m && m.time_to_first_token_ms !== null && m.time_to_first_token_ms !== undefined) {
+      ttftMs.add((m.queue_time_ms || 0) + m.time_to_first_token_ms, tags);
+      if (m.mean_itl_ms) itlMs.add(m.mean_itl_ms, tags);
+    }
     if (res.timings.duration > 0) reqTokS.add(usage.completion_tokens / (res.timings.duration / 1000), tags);
   }
   if (SLEEP_S > 0) sleep(SLEEP_S);
@@ -200,6 +262,22 @@ export function buildReport(data) {
       p95_s: val(dur, 'p(95)') === null ? null : val(dur, 'p(95)') / 1000,
       p99_s: val(dur, 'p(99)') === null ? null : val(dur, 'p(99)') / 1000,
     };
+    if (KINDS.length) {
+      row.kinds = KINDS.map((k) => {
+        const sub = (m) => {   // undefined when there were no samples (k6 would report 0)
+          const x = M[`${m}{stage:${s.name},kind:${k}}`];
+          return val(x, 'count') ? x : undefined;
+        };
+        return {
+          kind: k, requests: val(sub('http_req_duration'), 'count') || 0,
+          prompt_tokens_avg: val(sub('prompt_len'), 'avg'),
+          p50_s: val(sub('http_req_duration'), 'med') === null ? null : val(sub('http_req_duration'), 'med') / 1000,
+          p95_s: val(sub('http_req_duration'), 'p(95)') === null ? null : val(sub('http_req_duration'), 'p(95)') / 1000,
+          ttft_p50_ms: val(sub('ttft_ms'), 'med'), ttft_p95_ms: val(sub('ttft_ms'), 'p(95)'),
+          itl_avg_ms: val(sub('itl_ms'), 'avg'), itl_p95_ms: val(sub('itl_ms'), 'p(95)'),
+        };
+      });
+    }
     offset += s.seconds;
     return row;
   });
@@ -239,6 +317,13 @@ export function handleSummary(data) {
       fmt(s.error_rate === null ? null : s.error_rate * 100).padStart(6),
       fmt(s.p50_s).padStart(8), fmt(s.p95_s).padStart(7), fmt(s.p99_s).padStart(7),
     ].join(' ')),
+    ...(KINDS.length ? ['mixed load by prompt length (ttft = queue + first token; ms/tok = time per output token; "-" = vLLM without --enable-per-request-metrics)',
+      'stage         kind    reqs  prompt   p50 s   p95 s  ttft50 ms  ttft95 ms  ms/tok  ms/tok95',
+      ...r.stages.flatMap((s) => s.kinds.map((k) => [
+        s.stage.padEnd(13), k.kind.padEnd(5), String(k.requests).padStart(6), fmt(k.prompt_tokens_avg, 0).padStart(7),
+        fmt(k.p50_s).padStart(7), fmt(k.p95_s).padStart(7), fmt(k.ttft_p50_ms, 0).padStart(10), fmt(k.ttft_p95_ms, 0).padStart(10),
+        fmt(k.itl_avg_ms, 1).padStart(7), fmt(k.itl_p95_ms, 1).padStart(9),
+      ].join(' ')))] : []),
     `total: requests=${r.total.requests} errors=${fmt((r.total.error_rate || 0) * 100)}% ok=${fmt((r.total.ok_rate || 0) * 100)}% ` +
       `gen_tokens=${r.total.gen_tokens} p50=${fmt(r.total.p50_s)}s p95=${fmt(r.total.p95_s)}s per-request tok/s (median)=${fmt(r.total.req_tokens_per_s_med, 1)}`,
     `thresholds failed: ${r.thresholds_failed.length ? r.thresholds_failed.join(', ') : 'none'}`,

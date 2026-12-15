@@ -1,0 +1,6 @@
+# Overlay (scripts/overlay.sh on sched-2048): the reference for the scheduler tests.
+# Same scheduling as the baseline (2048 is vLLM's default on this GPU), plus per-request timings in the responses.
+model:
+  extraArgs:
+    - --max-num-batched-tokens=2048
+    - --enable-per-request-metrics     # timings in every response: k6 can split time to first token by prompt length
