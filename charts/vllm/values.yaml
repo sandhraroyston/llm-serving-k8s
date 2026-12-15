@@ -76,7 +76,7 @@ alerts:
   targetDown:
     for: 1m
   highP95Latency:
-    seconds: 10               # placeholder until the T2/T3 numbers exist
+    seconds: 5              # Session 4 curve: p95 3.4 s at 40 users, 4.5 s at 64 (one pod); 5 s = a vLLM bucket edge
     for: 5m
   highErrorRate:
     ratio: 0.05               # 5% of /v1 requests returning 5xx

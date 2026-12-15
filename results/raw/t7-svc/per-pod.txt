@@ -1,0 +1,10 @@
+test t7-svc: per vLLM pod, k6 window 17:13:18-17:19:23 UTC (+30 s)
+requests:
+  vllm-55775b59f9-7j7xz	979.6
+  vllm-55775b59f9-ddphc	0
+max running:
+  vllm-55775b59f9-7j7xz	4
+  vllm-55775b59f9-ddphc	0
+max waiting:
+  vllm-55775b59f9-7j7xz	6
+  vllm-55775b59f9-ddphc	0

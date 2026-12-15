@@ -1,0 +1,9 @@
+# Overlay (scripts/overlay.sh on specdec-eagle3): EAGLE3 speculative decoding with a small trained draft head.
+# The draft head (1 layer) reads hidden states of Llama 3.1 8B and proposes 3 tokens (the model card's setting);
+# the 8B model checks them in one step. First start downloads the head to the model-cache PVC.
+# The head was trained for the unquantised Llama 3.1 8B; our target is the AWQ 4-bit build, so acceptance can be lower
+# than on the model card. vLLM loads it in the target's dtype (float16; the T4 has no bfloat16).
+# Async scheduling stays on: compare with the normal baseline.
+model:
+  extraArgs:
+    - '--speculative-config={"method": "eagle3", "model": "RedHatAI/Llama-3.1-8B-Instruct-speculator.eagle3", "num_speculative_tokens": 3}'

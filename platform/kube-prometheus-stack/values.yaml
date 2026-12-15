@@ -73,9 +73,18 @@ prometheus-node-exporter:
     limits:
       memory: 128Mi
 
+
 grafana:
   enabled: true
   defaultDashboardsTimezone: browser
+  # Admin login from our own Secret (scripts/create-secrets.sh grafana; not in Git, ADR-11). Without it the
+  # chart generates a random password at every Argo CD render (Helm lookup doesn't run under Argo CD), so the
+  # password changed after VM starts. With existingSecret the chart creates no Secret of its own (Argo CD
+  # prunes the old kps-grafana Secret) and the pod has no checksum/secret annotation (no restart on re-render).
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
   # Fixed port on the node, reached through an SSH tunnel (security group only opens 22)
   service:
     type: NodePort

@@ -1,0 +1,13 @@
+test t5-failure: per vLLM pod, k6 window 17:00:28-17:08:33 UTC (+30 s)
+requests:
+  vllm-55775b59f9-7j7xz	1081
+  vllm-55775b59f9-zm6wn	40.8
+  vllm-55775b59f9-z4bn2	76.6
+max running:
+  vllm-55775b59f9-7j7xz	4
+  vllm-55775b59f9-zm6wn	4
+  vllm-55775b59f9-z4bn2	4
+max waiting:
+  vllm-55775b59f9-7j7xz	6
+  vllm-55775b59f9-zm6wn	4
+  vllm-55775b59f9-z4bn2	2

@@ -1,0 +1,5 @@
+test=dry-burst-3 profile=steady model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus10        10    837    2.33   148.8   0.00     3.61    6.86    7.00
+total: requests=838 errors=0.00% ok=100.00% gen_tokens=53568 p50=3.61s p95=6.86s per-request tok/s (median)=17.7
+thresholds failed: none

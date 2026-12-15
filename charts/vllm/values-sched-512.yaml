@@ -1,0 +1,7 @@
+# Overlay (scripts/overlay.sh on sched-512): small prefill chunks, at most 512 tokens per engine step.
+# A 1,500-token prompt is read in 3 or more steps, so running answers wait less per step; the long prompt itself waits longer.
+# Compare with sched-2048 (vLLM's default value here), using the k6 profile "mixed".
+model:
+  extraArgs:
+    - --max-num-batched-tokens=512
+    - --enable-per-request-metrics     # timings in every response: k6 can split time to first token by prompt length

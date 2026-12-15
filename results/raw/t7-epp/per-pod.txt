@@ -1,0 +1,10 @@
+test t7-epp: per vLLM pod, k6 window 17:25:49-17:31:53 UTC (+30 s)
+requests:
+  vllm-55775b59f9-7j7xz	661.9
+  vllm-55775b59f9-hl8s6	248.4
+max running:
+  vllm-55775b59f9-7j7xz	4
+  vllm-55775b59f9-hl8s6	4
+max waiting:
+  vllm-55775b59f9-7j7xz	6
+  vllm-55775b59f9-hl8s6	2

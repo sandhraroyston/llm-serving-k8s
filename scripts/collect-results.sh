@@ -6,7 +6,7 @@
 #         results/raw/<test>/k6-summary.json (per-stage windows, epoch ms)
 # Writes  results/raw/<test>/prom-summary.json  one object per window: whole run + every k6 stage
 #         results/raw/<test>/prom-summary.txt   the same as a table, next to k6's client-side numbers
-#         results/raw/<test>/prom-timeseries.json  15 s series over the run: replicas, queue, running, KV cache, tok/s
+#         results/raw/<test>/prom-timeseries.json  15 s series over the run: replicas, queue, running, KV cache, tok/s, GPU
 #         results/raw/<test>/scaling-timeline.txt  when desired/available replicas changed (KEDA tests)
 # Each value = PromQL evaluated at the window end over exactly the window length (increase()/max_over_time()),
 # so stage numbers don't leak into each other (boundary fuzz: one scrape, 15 s).
@@ -17,6 +17,7 @@ NS=llm
 JOB=vllm
 SEL="namespace=\"$NS\",job=\"$JOB\""
 DEP="namespace=\"$NS\",deployment=\"vllm\""
+GPU="job=\"dcgm-exporter\""                # DCGM exporter (Phase 6); without it the GPU columns are "-"
 die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $# -eq 1 ]] || die "usage: $0 <test-name>"
 DIR="results/raw/$1"
@@ -58,6 +59,10 @@ collect_window() {  # collect_window <start> <end> -> JSON object with all metri
     e2e_p50_s e2e_p95_s e2e_p99_s ttft_p50_s ttft_p95_s itl_p50_s itl_p95_s
     queue_p95_s prefill_p95_s decode_p95_s error_rate_5xx
     waiting_max running_max kv_cache_usage_max preemptions replicas_available_max replicas_desired_max
+    ttft_avg_s tpot_avg_s
+    gpu_dram_avg gpu_sm_avg gpu_sm_occupancy_avg gpu_tensor_avg gpu_fp32_avg
+    gpu_power_avg_w gpu_clock_avg_mhz gpu_power_cap_share gpu_temp_max_c gpu_energy_j
+    spec_accept_rate spec_tokens_per_draft
   )
   local -a exprs=(
     "sum(increase(vllm:e2e_request_latency_seconds_count{$SEL}[$r]))"
@@ -81,6 +86,23 @@ collect_window() {  # collect_window <start> <end> -> JSON object with all metri
     "sum(increase(vllm:num_preemptions_total{$SEL}[$r]))"
     "max_over_time(kube_deployment_status_replicas_available{$DEP}[$r])"
     "max_over_time(kube_deployment_spec_replicas{$DEP}[$r])"
+    # exact means (sum / count): no histogram-bucket interpolation. tpot = decode time per output token after the first
+    "sum(increase(vllm:time_to_first_token_seconds_sum{$SEL}[$r])) / sum(increase(vllm:time_to_first_token_seconds_count{$SEL}[$r]))"
+    "sum(increase(vllm:request_time_per_output_token_seconds_sum{$SEL}[$r])) / sum(increase(vllm:request_time_per_output_token_seconds_count{$SEL}[$r]))"
+    "max(avg_over_time(DCGM_FI_PROF_DRAM_UTIL_RATIO{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_PROF_SM_UTIL_RATIO{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_PROF_SM_OCCUPANCY_RATIO{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_PROF_TENSOR_UTIL_RATIO{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_PROF_FP32_UTIL_RATIO{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_DEV_BOARD_POWER_WATTS{$GPU}[$r]))"
+    "max(avg_over_time(DCGM_FI_DEV_SM_CLOCK_HERTZ{$GPU}[$r])) / 1e6"
+    # an inactive clock reason has no series (not 0): sum over the window / scrapes / 12 samples, and 0 if DCGM is up without it
+    "clamp_max(sum(sum_over_time(DCGM_EXP_CLOCK_EVENTS_COUNT{$GPU,clock_event=\"power_cap\"}[$r])) / ($d / 15) / 12, 1) or sum(count_over_time(DCGM_FI_DEV_BOARD_POWER_WATTS{$GPU}[$r])) * 0"
+    "max(max_over_time(DCGM_FI_DEV_GPU_TEMP_CELSIUS{$GPU}[$r]))"
+    "sum(increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{$GPU}[$r]))"
+    # speculative decoding (no series without it): accepted / proposed draft tokens; tokens per step that had a draft
+    "sum(increase(vllm:spec_decode_num_accepted_tokens_total{$SEL}[$r])) / sum(increase(vllm:spec_decode_num_draft_tokens_total{$SEL}[$r]))"
+    "1 + sum(increase(vllm:spec_decode_num_accepted_tokens_total{$SEL}[$r])) / sum(increase(vllm:spec_decode_num_drafts_total{$SEL}[$r]))"
   )
   local i json="{}"
   for i in "${!names[@]}"; do
@@ -120,6 +142,20 @@ jq -n --arg test "$1" --arg prom "$PROM" --argjson w "$results" \
     "$DIR/prom-summary.json" |
     awk -F'\t' '{printf "%-10s %4s %5s %7s %7s %7s %7s %7s %7s %7s %6s %5s %5s %4s\n", $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14}'
   echo "(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)"
+  echo
+  echo "GPU (DCGM, averages over the window) and time per token"
+  printf '%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s %5s %5s\n' \
+    window VUs "ms/tok" "ttft ms" "dram%" "sm%" "occ%" "tens%" "fp32%" "power W" "MHz" "cap%" "max C" "J/tok" "acc%" "t/dr"
+  jq -r 'def pct: if . == null then null else . * 100 end; def ms: if . == null then null else . * 1000 end;
+    .windows[] | .prom as $p | [ .name, (.vus // "-"), ($p.tpot_avg_s | ms), ($p.ttft_avg_s | ms),
+      ($p.gpu_dram_avg | pct), ($p.gpu_sm_avg | pct), ($p.gpu_sm_occupancy_avg | pct), ($p.gpu_tensor_avg | pct), ($p.gpu_fp32_avg | pct),
+      $p.gpu_power_avg_w, $p.gpu_clock_avg_mhz, ($p.gpu_power_cap_share | pct), $p.gpu_temp_max_c,
+      (if $p.gpu_energy_j == null or ($p.gen_tokens_per_s // 0) == 0 then null
+       else $p.gpu_energy_j / ($p.gen_tokens_per_s * ([.seconds, 30] | max)) end), ($p.spec_accept_rate | pct), $p.spec_tokens_per_draft ]
+    | map(if . == null then "-" elif type == "number" then (. * 100 | round / 100 | tostring) else tostring end) | @tsv' \
+    "$DIR/prom-summary.json" |
+    awk -F'\t' '{printf "%-10s %4s %8s %8s %6s %6s %6s %6s %6s %7s %6s %6s %6s %7s %5s %5s\n", $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16}'
+  echo "(ms/tok = mean decode time per output token; dram% ~80 = memory bandwidth full; cap% = time held down by the power limit; acc% / t/dr = draft tokens accepted / tokens per drafted step)"
 } | tee "$DIR/prom-summary.txt"
 
 # --- 15 s time series from 1 min before the run to 10 min after it (or now): KEDA scale-down --------------
@@ -136,6 +172,10 @@ qr() {  # qr <name> <promql> -> {"name": [[t, v], ...]}
   qr running            "sum(vllm:num_requests_running{$SEL})"
   qr kv_cache_usage     "max(vllm:kv_cache_usage_perc{$SEL})"
   qr gen_tokens_per_s   "sum(rate(vllm:generation_tokens_total{$SEL}[1m]))"
+  qr gpu_dram           "max(DCGM_FI_PROF_DRAM_UTIL_RATIO{$GPU})"
+  qr gpu_sm             "max(DCGM_FI_PROF_SM_UTIL_RATIO{$GPU})"
+  qr gpu_power_w        "max(DCGM_FI_DEV_BOARD_POWER_WATTS{$GPU})"
+  qr gpu_clock_mhz      "max(DCGM_FI_DEV_SM_CLOCK_HERTZ{$GPU}) / 1e6"
 } | jq -s --argjson s "$run_start" --argjson e "$run_end" 'add + {run_start: $s, run_end: $e, step_s: 15}' > "$DIR/prom-timeseries.json"
 
 # --- scaling timeline: every change of desired / available replicas -----------------------------------------
@@ -145,7 +185,8 @@ jq -r '
      + [ $d.replicas_available[] | {t: .[0], what: "available", v: .[1]} ])
   | group_by(.what) | map( reduce .[] as $x ([]; if length == 0 or .[-1].v != $x.v then . + [$x] else . end) ) | add
   | sort_by(.t)[]
-  | "\(.t | strftime("%H:%M:%S")) UTC  +\(.t - $d.run_start)s  \(.what)=\(.v)"' \
+    | (.t - $d.run_start) as $off
+  | "\(.t | strftime("%H:%M:%S")) UTC  \(if $off < 0 then "" else "+" end)\($off)s  \(.what)=\(.v)"' \
   "$DIR/prom-timeseries.json" > "$DIR/scaling-timeline.txt" 2>/dev/null || true
 echo
 echo "replica changes (desired/available), +s from the k6 start:"

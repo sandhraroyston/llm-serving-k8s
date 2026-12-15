@@ -1,0 +1,19 @@
+[09:03:56] root app: main -> timeslice
+[09:04:08] +11s gpu=0 device-plugin=Synced/Healthy vllm=Synced/Progressing ready= pods=qrxjc:0/1:Pending 
+[09:04:19] +22s gpu=2 device-plugin=Synced/Healthy vllm=Synced/Progressing ready= pods=qrxjc:0/1:Running 
+[09:07:41] +224s gpu=2 device-plugin=Synced/Healthy vllm=Synced/Healthy ready=1 pods=qrxjc:1/1:Running 
+[09:07:41] +224s settled
+
+root targetRevision: timeslice   node nvidia.com/gpu allocatable: 2
+  root                   Synced/Healthy
+  nvidia-device-plugin   Synced/Healthy
+  vllm                   Synced/Healthy
+NAME                        SCALETARGETKIND      SCALETARGETNAME   MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS     AUTHENTICATIONS   AGE
+scaledobject.keda.sh/vllm   apps/v1.Deployment   vllm              1     2     True    False    Unknown    False    prometheus                     3m36s
+
+NAME                                                REFERENCE         TARGETS     MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/keda-hpa-vllm   Deployment/vllm   0/2 (avg)   1         2         1          3m36s
+NAME                    READY   STATUS    RESTARTS       AGE     IP            NODE              NOMINATED NODE   READINESS GATES
+vllm-548b964bdf-qrxjc   1/1     Running   1 (108s ago)   3m34s   10.42.0.139   ip-172-31-11-74   <none>           <none>
+vllm args: ["hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4","--dtype=half","--max-model-len=2048","--gpu-memory-utilization=0.45","--port=8000","--otlp-traces-endpoint=http://otel-collector.observability:4317","--max-num-seqs=4","--max-num-batched-tokens=512"]
+deploy replicas field: 1 (managed by the KEDA HPA when the ScaledObject exists)

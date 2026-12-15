@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Prepare the GPU VM (Ubuntu 22.04, g4dn.xlarge) in three stages:
+# Prepare the GPU VM (Ubuntu 24.04, g4dn.xlarge) in stages:
 #   ./scripts/setup-node.sh drivers   # apt upgrade, headers, NVIDIA server driver  -> then: sudo reboot
 #   ./scripts/setup-node.sh cluster   # NVIDIA container toolkit, k3s, kubeconfig, node label, Helm
 #   ./scripts/setup-node.sh argocd    # Argo CD + Application health check, prints the admin password
 #   ./scripts/setup-node.sh access    # NodePort for the Argo CD UI + prints the SSH tunnel command
+#   ./scripts/setup-node.sh boot-cleanup  # systemd unit: delete UnexpectedAdmissionError pods after every boot
 # Every stage is safe to re-run.
 set -euo pipefail
 
@@ -145,10 +146,41 @@ Then in the Windows browser:
 EOT
 }
 
+boot_cleanup() {
+  # systemd unit that deletes UnexpectedAdmissionError pods after every boot (scripts/boot-cleanup.sh).
+  local src
+  src="$(cd "$(dirname "$0")" && pwd)/boot-cleanup.sh"
+  [[ -f "$src" ]] || die "$src not found"
+  log "Installing $src as /usr/local/bin/llm-boot-cleanup + systemd unit llm-boot-cleanup.service"
+  sudo install -m 0755 "$src" /usr/local/bin/llm-boot-cleanup
+  sudo tee /etc/systemd/system/llm-boot-cleanup.service >/dev/null <<'UNIT'
+[Unit]
+Description=Delete pods left in UnexpectedAdmissionError after boot (llm-serving-k8s)
+After=k3s.service
+Wants=k3s.service
+
+[Service]
+# simple, not oneshot: runs ~10 min in the background without holding up the boot (multi-user.target)
+Type=simple
+Environment=KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+ExecStart=/usr/local/bin/llm-boot-cleanup
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable llm-boot-cleanup.service
+  echo "llm-boot-cleanup at boot: $(systemctl is-enabled llm-boot-cleanup.service)"
+  log "One pass now (leftovers from this boot)"
+  sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /usr/local/bin/llm-boot-cleanup --once
+  echo "Logs after the next boot: journalctl -u llm-boot-cleanup -b"
+}
+
 case "${1:-}" in
   drivers) drivers ;;
   cluster) cluster ;;
   argocd)  argocd ;;
   access)  access ;;
-  *) echo "Usage: $0 drivers|cluster|argocd|access"; exit 1 ;;
+  boot-cleanup) boot_cleanup ;;
+  *) echo "Usage: $0 drivers|cluster|argocd|access|boot-cleanup"; exit 1 ;;
 esac

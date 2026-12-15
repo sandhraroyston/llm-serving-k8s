@@ -1,0 +1,42 @@
+
+[1;32m==> Argo CD applications[0m
+NAME                    SYNC     HEALTH    REVISION
+grafana-extras         Synced     Healthy    e9783bc
+keda                   Synced     Healthy    <none>
+kube-prometheus-stack  Synced     Healthy    <none>
+nvidia-device-plugin   Synced     Healthy    <none>
+otel-collector         Synced     Healthy    <none>
+root                   Synced     Healthy    e9783bc
+tempo                  Synced     Healthy    <none>
+vllm                   Synced     Healthy    e9783bc
+
+[1;32m==> Chart version deployed + pods in llm[0m
+vllm-0.3.0
+NAME                    READY   STATUS                     RESTARTS   AGE     IP           NODE              NOMINATED NODE   READINESS GATES
+vllm-77f79f75b9-stgx4   0/1     UnexpectedAdmissionError   0          7h5m    <none>       ip-172-31-11-74   <none>           <none>
+vllm-77f79f75b9-svzkb   1/1     Running                    0          4m50s   10.42.0.98   ip-172-31-11-74   <none>           <none>
+
+[1;32m==> Prometheus (http://10.43.204.129:9090): scrape target job=vllm[0m
+serviceMonitor/llm/vllm/0  http://10.42.0.98:8000/metrics  health=up  lastScrape=2026-12-13T19:11:18.101466437Z  error=
+
+[1;32m==> Prometheus: rule group 'vllm'[0m
+VLLMTargetDown      health=ok  state=inactive
+VLLMHighP95Latency  health=ok  state=inactive
+VLLMHighErrorRate   health=ok  state=inactive
+VLLMQueueSaturated  health=ok  state=inactive
+VLLMPodRestarting   health=ok  state=inactive
+
+[1;32m==> Active VLLM* alerts (pending/firing)[0m
+none
+
+[1;32m==> A few live numbers[0m
+count(count by (__name__) ({namespace="llm",job="vllm",__name__=~"vllm:.*"}))                   = 96
+sum(vllm:e2e_request_latency_seconds_count{namespace="llm",job="vllm"})                         = 0
+sum(vllm:num_requests_running{namespace="llm",job="vllm"})                                      = 0
+max(vllm:kv_cache_usage_perc{namespace="llm",job="vllm"})                                       = 0
+(1st = number of distinct vllm: metric names; 2nd = requests finished since the pod started)
+
+[1;32m==> Grafana dashboard ConfigMap + sidecar[0m
+NAME             DATA   AGE
+vllm-dashboard   1      4m5s
+{"time": "2026-12-13T19:07:56.844626+00:00", "level": "INFO", "msg": "Writing /tmp/dashboards/vllm.json (ascii)"}

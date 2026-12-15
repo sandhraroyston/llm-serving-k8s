@@ -1,0 +1,30 @@
+# Optional overlay for T7: score endpoints by load only (queue + KV-cache use), without the prefix-cache scorer.
+# Use: ./scripts/t7-router.sh on loadonly
+# Why: the chart's default profile (queue 2, kv-cache 2, prefix-cache 3) prefers the pod that already holds a
+# request's prompt prefix. All k6 requests share one system prompt and 24 user prompts, so a newly scaled pod
+# starts "cold" and the prefix scorer pulls traffic toward the old one. The default is the realistic setting
+# and is measured first; this overlay isolates pure load balancing if the default keeps traffic on one pod.
+# Same plugins as the chart's default-plugins.yaml (llm-d-router v1.1.0) minus prefix-cache-scorer; the picker is
+# added by the EPP's defaults.
+router:
+  epp:
+    pluginsCustomConfig:
+      default-plugins.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: queue-scorer
+        - type: kv-cache-utilization-scorer
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 2
+          - pluginRef: kv-cache-utilization-scorer
+            weight: 2

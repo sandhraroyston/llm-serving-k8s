@@ -1,0 +1,59 @@
+# NVIDIA DCGM exporter on the single T4 node: GPU hardware counters for Prometheus.
+# It reads the GPU through the driver and does not request nvidia.com/gpu, so vLLM keeps the only GPU slot.
+runtimeClassName: nvidia          # k3s's nvidia runtime injects the driver libraries
+
+# The chart default is system-node-critical, which could evict vLLM under memory pressure. Monitoring must not.
+priorityClassName: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+serviceMonitor:
+  enabled: true
+  interval: 15s                   # same as vLLM's scrape, so both line up in collect-results.sh
+  scrapeTimeout: 10s
+
+# Exporter config file (format version 2). Helm replaces the whole `metrics` list, so this is the complete set.
+# Names are the 4.10 ones: ratios are 0-1 and units are in the name (older dashboards use e.g. DCGM_FI_PROF_DRAM_ACTIVE).
+config:
+  metrics:
+    - name: default
+      every: 5s                   # how often DCGM samples a field
+      enrichment:                 # no pod labels: one GPU, one pod; keeps each series the same across vLLM restarts
+        kubernetes: false
+        container: false
+        dra: false
+        hpc_jobs: false
+      fields:
+        # Profiling counters. This set can be read together on a T4; adding FP16 would make DCGM
+        # time-share (multiplex) the hardware counters and lower the accuracy of all of them.
+        - {name: DCGM_FI_PROF_DRAM_UTIL_RATIO, prometheus_type: gauge, help: Share of cycles the GPU memory interface moved data.}
+        - {name: DCGM_FI_PROF_SM_UTIL_RATIO, prometheus_type: gauge, help: Share of cycles an SM had at least one warp assigned.}
+        - {name: DCGM_FI_PROF_SM_OCCUPANCY_RATIO, prometheus_type: gauge, help: Resident warps relative to the maximum per SM.}
+        - {name: DCGM_FI_PROF_TENSOR_UTIL_RATIO, prometheus_type: gauge, help: Share of cycles the tensor core pipe was active.}
+        - {name: DCGM_FI_PROF_FP32_UTIL_RATIO, prometheus_type: gauge, help: Share of cycles the FP32 pipe was active.}
+        # Device counters
+        - {name: DCGM_FI_DEV_GPU_UTIL_RATIO, prometheus_type: gauge, help: GPU utilisation as shown by nvidia-smi.}
+        - {name: DCGM_FI_DEV_BOARD_POWER_WATTS, prometheus_type: gauge, help: Board power draw in watts.}
+        - {name: DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS, prometheus_type: gauge, help: Enforced board power limit in watts.}
+        - {name: DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL, prometheus_type: counter, help: Energy used since the driver was loaded in joules.}
+        - {name: DCGM_FI_DEV_SM_CLOCK_HERTZ, prometheus_type: gauge, help: SM clock in hertz.}
+        - {name: DCGM_FI_DEV_SM_MAX_CLOCK_HERTZ, prometheus_type: gauge, help: Maximum SM clock in hertz.}
+        - {name: DCGM_FI_DEV_MEMORY_CLOCK_HERTZ, prometheus_type: gauge, help: Memory clock in hertz.}
+        - {name: DCGM_FI_DEV_GPU_TEMP_CELSIUS, prometheus_type: gauge, help: GPU temperature in Celsius.}
+        - {name: DCGM_FI_DEV_FB_USED_BYTES, prometheus_type: gauge, help: Used GPU memory in bytes.}
+        - {name: DCGM_FI_DEV_XID_ERROR, prometheus_type: gauge, help: Last XID error code (0 = none).}
+        # Why the clock is below maximum: one series per reason (clock_event="power_cap", "sw_thermal", "gpu_idle", ...)
+        - {name: DCGM_FI_DEV_GPU_POWER_THROTTLE_SECONDS_TOTAL, prometheus_type: counter, help: Seconds the clock was held down by the power limit.}
+        - {name: DCGM_EXP_CLOCK_EVENTS_COUNT, prometheus_type: gauge, help: Samples in the window in which this clock reason was active.}
+      overrides:
+        - name: profiling-average
+          match: ["DCGM_FI_PROF_*"]
+          every: 15s              # profiling values are averages over this interval; = one scrape, so no gaps
+        - name: clock-reasons
+          match: [DCGM_EXP_CLOCK_EVENTS_COUNT]
+          window: 1m              # 12 samples at 5 s: value / 12 = share of the last minute

@@ -1,0 +1,6 @@
+test=t4-ramp profile=ramp model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus01         1    253    0.70    45.0   0.00     1.42    1.43    1.44
+s2_vus10        10    852    2.37   151.5   0.00     3.74    6.64    6.84
+total: requests=1105 errors=0.00% ok=100.00% gen_tokens=70720 p50=3.54s p95=6.58s per-request tok/s (median)=18.1
+thresholds failed: none

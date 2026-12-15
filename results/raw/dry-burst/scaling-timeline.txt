@@ -1,0 +1,6 @@
+09:24:05 UTC  +-60s  available=1
+09:24:05 UTC  +-60s  desired=1
+09:25:35 UTC  +30s  desired=2
+09:27:50 UTC  +165s  available=2
+09:33:20 UTC  +495s  available=1
+09:33:20 UTC  +495s  desired=1

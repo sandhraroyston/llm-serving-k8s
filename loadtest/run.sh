@@ -21,7 +21,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $# -ge 2 ]] || die "usage: $0 <test-name> <profile> [KEY=VALUE ...]"
 NAME="$1"; PROFILE="$2"; shift 2
 [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "test name: lowercase letters, digits and '-' only"
-case "$PROFILE" in smoke|warmup|baseline|ramp|steady) ;; *) die "profile must be smoke | warmup | baseline | ramp | steady";; esac
+case "$PROFILE" in smoke|warmup|baseline|ramp|steady|mixed) ;; *) die "profile must be smoke | warmup | baseline | ramp | steady | mixed";; esac
 for kv in "$@"; do [[ "$kv" =~ ^[A-Z_][A-Z0-9_]*=.*$ ]] || die "bad setting '$kv' (expected KEY=VALUE)"; done
 command -v jq >/dev/null || die "jq missing (sudo apt-get install -y jq)"
 

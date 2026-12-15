@@ -1,0 +1,14 @@
+[10:21:43] root app: timeslice -> main
+[10:21:55] +11s gpu=0 device-plugin=Synced/Healthy vllm=Synced/Progressing ready= pods=tzmkk:0/1:Pending 
+[10:22:05] +21s gpu=1 device-plugin=Synced/Healthy vllm=Synced/Progressing ready= pods=tzmkk:0/1:Running 
+[10:24:07] +143s gpu=1 device-plugin=Synced/Healthy vllm=Synced/Healthy ready=1 pods=tzmkk:1/1:Running 
+[10:24:07] +143s settled
+
+root targetRevision: main   node nvidia.com/gpu allocatable: 1
+  root                   Synced/Healthy
+  nvidia-device-plugin   Synced/Healthy
+  vllm                   Synced/Healthy
+NAME                   READY   STATUS    RESTARTS   AGE     IP            NODE              NOMINATED NODE   READINESS GATES
+vllm-9c5bd6fbb-tzmkk   1/1     Running   0          2m16s   10.42.0.159   ip-172-31-11-74   <none>           <none>
+vllm args: ["hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4","--dtype=half","--max-model-len=4096","--gpu-memory-utilization=0.9","--port=8000","--otlp-traces-endpoint=http://otel-collector.observability:4317"]
+deploy replicas field: 1 (managed by the KEDA HPA when the ScaledObject exists)

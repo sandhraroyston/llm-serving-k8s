@@ -1,0 +1,5 @@
+test t2-baseline · server = Prometheus (vLLM), client = k6 · latencies in s
+window      VUs   sec   req/s   tok/s     p50     p95   k6p95  ttft95   itl50   5xx%  wait   kv%  rep
+run           -   301   0.702  44.926    1.25   1.475    1.43   0.039   0.018      0     0 0.209    1
+s1_vus01      1   300   0.702  44.926    1.25   1.475    1.43   0.039   0.018      0     0 0.209    1
+(p50/p95 = server e2e; k6p95 = client p95 incl. network + HTTP; wait = max queued requests; kv% = max KV-cache use; rep = max available replicas)

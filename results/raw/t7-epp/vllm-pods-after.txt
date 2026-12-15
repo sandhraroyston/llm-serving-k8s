@@ -1,0 +1,2 @@
+vllm-55775b59f9-7j7xz	Running	True	2026-12-14T16:41:27Z	kv_tokens=8192	max_concurrency=4.00x
+vllm-55775b59f9-hl8s6	Running	True	2026-12-14T17:25:58Z	kv_tokens=8192	max_concurrency=4.00x

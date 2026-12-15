@@ -1,0 +1,5 @@
+test=t1-warmup profile=warmup model=hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4 max_tokens=64 temperature=0 top_p=1 ignore_eos=true conn_reuse=false
+stage          VUs   reqs   req/s   tok/s   err%    p50 s   p95 s   p99 s
+s1_vus01         1     85    0.71    45.3   0.00     1.42    1.43    1.45
+total: requests=85 errors=0.00% ok=100.00% gen_tokens=5440 p50=1.42s p95=1.43s per-request tok/s (median)=45.1
+thresholds failed: none
