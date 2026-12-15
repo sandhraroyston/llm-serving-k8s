@@ -52,7 +52,7 @@ a T3 stage with p95 ≤ 4 s and errors < 1 %.** The alert `VLLMHighP95Latency` f
 
 T5 delete (VM, second SSH session):
 ```bash
-date -u +%H:%M:%S; kubectl -n llm delete pod --wait=false \
+date -u +%H:%M:%S; kubectl -n llm delete --wait=false \
   "$(kubectl -n llm get pods -l app.kubernetes.io/instance=vllm --sort-by=.metadata.creationTimestamp -o name | tail -1)"
 ```
 

@@ -42,7 +42,7 @@ per_upstream() {  # requests per upstream pod from the Envoy access log (last N 
     grep '^{' | jq -r 'select(.method == "POST") | "\(.upstream // "none")\t\(.status)"' |
     awk -F'\t' -v ips="$ips" '
       BEGIN { n = split(ips, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], p, "\t"); if (p[1] != "") name[p[1]] = p[2] } }
-      { ip = $1; sub(/:[0-9]+$/, "", ip); k = (ip in name) ? name[ip] : $1; c[k]++; cs[k "|" $2]++ }
+      { ip = $1; sub(/:[0-9]+$/, "", ip); k = (ip in name) ? name[ip] : $1 " (pod gone)"; c[k]++; cs[k "|" $2]++ }
       END { for (ks in cs) { split(ks, a, "|"); t[a[1]] = t[a[1]] " " a[2] ":" cs[ks] }
             for (k in c) printf "  %-34s %5d requests  (HTTP%s)\n", k, c[k], t[k] }' |
     sort

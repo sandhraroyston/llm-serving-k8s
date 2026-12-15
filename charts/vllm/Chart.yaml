@@ -2,6 +2,6 @@ apiVersion: v2
 name: vllm
 description: vLLM OpenAI-compatible LLM server on a single NVIDIA GPU (k3s), with model cache, metrics, alerts, tracing and KEDA autoscaling
 type: application
-version: 0.5.1          # chart version: bump when the templates change
+version: 0.5.2          # chart version: bump when the templates change
 appVersion: "v0.26.0"   # vllm/vllm-openai image tag (default for image.tag)
 keywords: [llm, vllm, gpu, inference]

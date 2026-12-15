@@ -228,7 +228,7 @@
       "id": 20,
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 40},
-      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "custom": {"fillOpacity": 10, "lineWidth": 1, "showPoints": "never", "spanNulls": false}, "max": 1}, "overrides": []},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "custom": {"fillOpacity": 10, "lineWidth": 1, "showPoints": "never", "spanNulls": false}}, "overrides": []},
       "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "none"}},
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "refId": "A", "expr": "max by (pod) (vllm:kv_cache_usage_perc{namespace=\"$namespace\",job=\"$job\"})", "legendFormat": "{{pod}}"}
