@@ -1,6 +1,6 @@
 # Results
 
-**Status: FINAL (Session 5, 2026-12-14).** Plan and commands: `docs/test-plan.md`. Raw data per test:
+**Status: FINAL (Session 5, 2026-12-14; section 9 added after Session 6, 2026-12-15).** Plan and commands: `docs/test-plan.md`. Raw data per test:
 `results/raw/<id>/` (`k6-summary.txt` = client side, `prom-summary.txt` = server side, `per-pod.txt`,
 `scaling-timeline.txt`, `prom-timeseries.json`). End-to-end latency percentiles are k6's (client side); vLLM's
 server-side histograms are too coarse for them (see Caveats). Numbers marked *(Phase N)* were measured earlier.
@@ -76,8 +76,8 @@ $0.20 / 1M tokens (Session 4's 64-user run: 14.93 req/s, p95 4.50 s).
   Mixed prefill + decode steps make each token slower but first tokens faster; batched prefills do the reverse and
   give ~14 % more throughput. Real traffic arrives unsynchronised, so **T3's 13 req/s is the realistic saturation
   figure**; 15 req/s is an upper bound for synchronised load. (Hypothesis for the mechanism: pure-decode steps can
-  use vLLM's full CUDA graphs and skip prefill work; to test in Phase 6 with the scheduler settings
-  `--max-num-batched-tokens` / chunked prefill.)
+  use vLLM's full CUDA graphs and skip prefill work. Phase 6 found a second candidate: Marlin's groups of
+  64 tokens, see section 9.6.)
 
 ## 3. Autoscaling on a time-sliced T4 (T4, timeslice, 2 stages × 360 s)
 
@@ -211,3 +211,187 @@ desired = 2 at +15 s, pod 2 Ready at +165 s, back to 1 at +480 s.
   ≈ $0.015/h.
 - No screenshots were taken in Session 5; Prometheus and Tempo keep no history across a VM stop, so the raw files in
   `results/raw/` are the record.
+
+## 9. Making it faster (Phase 6, Session 6, 2026-12-15)
+
+Same GPU type, model and requests as above; plan: `docs/test-plan-phase6.md`, raw data: `results/raw/p6-*` and
+`results/raw/phase6-obs/`. New here: DCGM hardware counters, the exact mean time per token (vLLM's sum ÷ count) and a
+profiler trace.
+
+**In one minute**
+
+| Question | Answer |
+|---|---|
+| What limits the T4? | 1 user: reading the weights from memory. Many users: compute, under the 70 W power limit |
+| Does EAGLE3 speculative decoding help? | **1.62× faster per token at 1 user, 1.26× at 10, slower from 20 users (0.75× at 64)** |
+| Does n-gram speculation help? | Only when the answer copies the prompt (1.8×); normal chats get slower under load |
+| Do smaller prefill chunks help? | Worst pause between tokens ~2.4 s → ~1 s; total time and throughput stay about the same |
+| Does the GPU wait for the CPU? | No, it is busy 98–99 % of the time |
+
+### 9.1 Baseline with GPU counters (P1, 180 s per level, 0 errors)
+
+| Users | req/s | p95 (s) | ms per token | TTFT mean | memory bandwidth | tensor cores | clock | J per token |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.67 | 1.52 | 23.5 | 29 ms | 73 % * | 23 % | 1,064 MHz | 1.63 |
+| 10 | 4.72 | 2.09 | 31.4 | 91 ms | 60 % | 28 % | 1,091 MHz | 0.22 |
+| 20 | 7.53 | 2.66 | 39.8 | 117 ms | 51 % | 36 % | 1,108 MHz | 0.14 |
+| 64 | 12.35 | 5.25 | 77.9 | 233 ms | 41 % | 36 % | 1,161 MHz | 0.09 |
+
+\* Steady value from the warm-up run; the 180 s average (64 %) includes idle time at the start.
+
+- **The bottleneck moves from memory to compute** as users are added: memory bandwidth use falls, tensor core use rises.
+- **The 70 W limit holds the clock down at every level,** already with 1 user (about 1.1 of 1.59 GHz).
+- **Energy per token is 18× lower at 64 users than at 1.**
+- All levels are 5–8 % below Session 5. The GPU exporter explains about 1 % (measured on/off: 23.35 vs 23.19 ms per
+  token); the rest is unexplained, possibly a different physical T4 after the VM restart. Phase 6 therefore compares
+  with this baseline, not with section 2.
+
+### 9.2 Async scheduling (P2)
+
+With async scheduling, vLLM prepares the next step while the GPU still works on the current one. It is on by default.
+
+| Users | ms per token, on → off | TTFT mean, on → off |
+|---|---|---|
+| 1 | 23.5 → 24.3 | 29 → 30 ms |
+| 10 | 31.4 → 32.5 | 91 → 64 ms |
+| 20 | 39.8 → 40.7 | 117 → 79 ms |
+
+It is worth 2–4 % per token, but costs some time to first token under load. n-gram speculation turns it off, so "off"
+is the fair baseline for 9.3.
+
+### 9.3 Speculative decoding (P3, P4)
+
+The server guesses the next tokens cheaply and the model checks all guesses in one step. n-gram copies guesses from
+earlier text; EAGLE3 uses a small trained draft model (1.9 GB).
+
+**EAGLE3 on normal chats**
+
+| Users | ms per token, baseline → EAGLE3 | speed per token | req/s | p95 (s) | TTFT mean | $ per 1M tokens |
+|---|---|---|---|---|---|---|
+| 1 | 23.5 → 14.5 | **1.62×** | 0.67 → 1.03 | 1.52 → 1.14 | 29 → 61 ms | 4.45 → 2.87 |
+| 10 | 31.4 → 25.0 | **1.26×** | 4.72 → 5.59 | 2.09 → 2.04 | 91 → 184 ms | 0.63 → 0.53 |
+| 20 | 39.8 → 42.2 | 0.94× | 7.53 → 6.75 | 2.66 → 3.57 | 117 → 303 ms | 0.39 → 0.44 |
+| 64 | 77.9 → 104.3 | 0.75× | 12.35 → 8.83 | 5.25 → 8.72 | 233 → 742 ms | 0.24 → 0.34 |
+
+**Why it flips:** the guesses are equally good at every level (47 % accepted, about 2.4 tokens per step). The price of
+a step changes:
+
+| Users | normal step | step with EAGLE3 | cost |
+|---|---|---|---|
+| 1 | 23 ms | 35 ms | 1.5× |
+| 10 | 31 ms | 61 ms | 1.9× |
+| 20 | 40 ms | 102 ms | 2.6× |
+| 64 | 78 ms | 252 ms | 3.2× |
+
+It pays only while a step costs less than 2.4× as much. With 1 user the GPU mostly waits for memory, so checking
+guesses is cheap. With many users the extra work competes with real work, and the power limit lowers the clock further
+(1,161 → 986 MHz at 64 users).
+
+**n-gram on normal chats** (60 s per level): 24.2 / 33.9 / 43.5 ms per token at 1 / 10 / 20 users, i.e. no gain at 1
+user and 4 % / 7 % slower than 9.2 "off". Only ~17 % of its guesses were accepted. When the answer repeats the prompt
+(4 test prompts), it reached 1.8× with 71 % accepted.
+
+**Do the answers change?** 16 fixed prompts, temperature 0, compared with the baseline: 1 answer differs without async
+scheduling, 1 with n-gram, 3 with EAGLE3. All are different wordings of equally sensible answers. Since one also
+changes without speculation, rounding in float16 is the likely reason. This is a sanity check, not a quality benchmark.
+
+### 9.4 Long and short prompts together (P5, P6, P8)
+
+1 in 5 requests has a ~1,535-token prompt and asks for a quote from it; the others are the normal chats.
+
+| Configuration | 10 users: req/s, p50 / p95 (s) | 20 users: req/s, p50 / p95 (s) |
+|---|---|---|
+| default chunk (2048 tokens per step) | 1.67, 6.12 / 8.16 | 1.75, 11.50 / 13.37 |
+| smaller chunk (512) | 1.67, 6.03 / 8.16 | 1.82, 11.12 / 14.09 |
+| EAGLE3 | 1.76, 5.78 / 8.03 | 1.87, 10.69 / 14.52 |
+| n-gram | 1.70, 6.28 / 9.44 | 1.90, 10.96 / 14.52 |
+
+- **Long prompts dominate:** 10 users drop from 4.72 to 1.67 req/s. Estimated cost: ~2 s of GPU time per long prompt.
+- **No configuration is a clear winner:** one run each, ~300 requests per level, and identical runs differ by up to 7 %.
+
+**Chunk size 2048 vs 512**
+
+| | 2048 | 512 |
+|---|---|---|
+| short chats, first token p95, 10 / 20 users | 3.6 / 3.6 s | **1.8 / 1.9 s** |
+| short chats, total time p50, 10 / 20 users | 6.1 / 11.5 s | 6.0 / 11.1 s |
+| long prompts, total time p50, 10 / 20 users | 6.2 / 11.6 s | 6.5 / 12.6 s |
+| pause between tokens p99, 10 / 20 users | 1.24 / 2.20 s | **0.72 / 0.93 s** |
+| pause between tokens p99.9, 10 / 20 users | 2.37 / 2.47 s | **0.95 / 0.99 s** |
+
+With 512, a long prompt is read in pieces, so other answers continue in between. Short chats start sooner and freeze
+for less time, but finish at about the same time; long prompts finish 6–9 % later. It suits chat screens where people
+watch the answer appear, and brings nothing for background jobs.
+
+### 9.5 Inside one step (P9, profiler, 60 steps each)
+
+| Per step | 1 user | 20 users | 64 users |
+|---|---|---|---|
+| 4-bit model layers (Marlin) | 17 ms | 25 ms | 50 ms |
+| attention (Triton) | 0.8 ms | 8.4 ms | 23 ms |
+| output layer (float16) | 4.0 ms | 5.1 ms | 5.2 ms |
+| **whole step** | **22.6 ms** | **39.2 ms** | **78.9 ms** |
+| GPU busy | 98.2 % | 99.2 % | 99.4 % |
+
+- **Why batching works:** one read of the weights serves all users, so 20 users cost only 1.7× the time of one.
+- **What batching can't share:** every user has their own KV cache, so attention grows fastest.
+- **Memory limit, checked a second way:** the output layer is 1.05 GB and takes 4.0 ms = ~263 GB/s, 82 % of the T4's
+  320 GB/s.
+
+### 9.6 Finding: above 64 tokens per step, the weights are read twice
+
+At 64 users, 43 of the 60 profiled steps ran a second, small pass through all 4-bit layers. It cost ~18 ms each time,
+about as much as a full pass for one user (17 ms), and 16 % of the GPU time.
+
+**Cause (vLLM v0.26.0, `csrc/libtorch_stable/quantization/marlin/marlin.cu`):** Marlin processes tokens in groups of
+64. 64 running answers fill a group, so the tokens of a newly arrived prompt need an extra pass.
+
+This may also explain section 2's arrival pattern: 81 ms between tokens with mixed arrivals vs 63 ms with users in
+step, a difference of 18 ms. The numbers match, but those runs were not profiled.
+
+**Check with fewer users** (`p6-knee`, 120 s per level):
+
+| Users | req/s | p95 (s) | ms per token |
+|---|---|---|---|
+| 48 | **13.20** | **3.99** | 55.5 |
+| 56 | 12.59 | 4.41 | 65.0 |
+| 64 | 13.26 | 4.87 | 72.3 |
+
+48 users get the same throughput as 64 with 18 % lower p95, so a limit of about 48 concurrent requests per T4 makes
+sense for this workload. The time per token rises evenly, without a jump, so this does not prove that the second pass
+causes the plateau.
+
+### 9.7 Roofline: how close to the hardware limit? (calculated)
+
+A roofline compares the speed reached with two limits: how fast memory can deliver data and how fast the chip can
+calculate. One step needs ~15 GFLOP per user and reads ~4.7 GB of weights once for everyone, so the work per byte
+grows with the number of users.
+
+| Users | FLOP per byte | memory limit | compute limit at the measured clock | reached | limited by |
+|---|---|---|---|---|---|
+| 1 | 3.2 | **1.0 TFLOP/s** | 44 TFLOP/s | 0.66 (65 %) | memory |
+| 20 | 64 | **20 TFLOP/s** | 45 TFLOP/s | 7.7 (37 %) | memory on paper, mixed in practice |
+| 64 | 204 | 65 TFLOP/s | **48 TFLOP/s** | 12.2 (26 %) | compute |
+
+On paper the limits cross at about 47 users. The gap to the limit grows because attention, the second pass and
+unpacking the 4-bit weights take time that this simple model leaves out.
+
+### 9.8 Predictions: right and wrong
+
+| Prediction | Result |
+|---|---|
+| Memory use falls and tensor core use rises with more users | right, but tensor use stays flat from 20 to 64 users (attention and second passes take a larger share) |
+| The power limit matters only at high load | **wrong:** active from 1 user |
+| n-gram brings little on normal chats, more when answers copy the prompt | right |
+| EAGLE3: ~1.2× at 10 users, ~1.0× at 20, slower at 64 | right (1.26× / 0.94× / 0.75×) |
+| Chunk 512: smoother answers for short chats | partly: the worst pauses are shorter, the mean time per token is not (63 → 82 ms at 10 users) |
+| Chunk 512: long prompts wait longer | partly: they finish later, but their first token is not clearly later |
+| 48 users reach the throughput of 64 with lower p95 | right |
+
+### 9.9 Limits of these tests
+
+- One run per configuration; two identical 64-user levels on the same day differed by 7 % (12.35 vs 13.26 req/s).
+- Temperature 0 and 64-token answers; speculation can behave differently with sampling or long answers.
+- DCGM averages include idle time at the start of a run, and memory use may read ~12 % high in a VM.
+- n-gram also switches vLLM to an older model runner, so 9.3 does not isolate the method completely.
+- Not tested: chunk size 8192 (P7, replaced by EAGLE3 under mixed load) and llama.cpp.
