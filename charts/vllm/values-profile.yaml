@@ -1,0 +1,8 @@
+# Overlay (scripts/overlay.sh on profile): the baseline config with the PyTorch profiler available, for scripts/gpu-profile.py.
+# Nothing is recorded until /start_profile is called; then 60 engine steps are traced and the recording stops by itself.
+# Only for looking inside the engine: tracing slows vLLM down, so never take load-test numbers with this overlay on.
+# The profiler also adds two unauthenticated endpoints (/start_profile, /stop_profile): switch the overlay off afterwards.
+model:
+  extraArgs:
+    # no Python stacks and no API-server trace: smaller files, less overhead. /tmp = gone with the pod.
+    - '--profiler-config={"profiler": "torch", "torch_profiler_dir": "/tmp/vllm-profile", "torch_profiler_with_stack": false, "ignore_frontend": true, "max_iterations": 60}'
